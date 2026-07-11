@@ -968,7 +968,8 @@ class UtilityAndSystemCommandTests(CLITestCase):
         self.assertEqual((status, stderr), (0, ""))
         self.assertTrue(
             stdout.startswith(
-                splash(color=True) + f"\n\nv{__version__} · Recent links\n\n"
+                splash(color=True)
+                + f"\n\nGoodLinksCTL {__version__} · Recent links\n\n"
             )
         )
         self.assertIn("\x1b[38;2;", stdout)
@@ -980,7 +981,8 @@ class UtilityAndSystemCommandTests(CLITestCase):
         self.assertEqual((status, stderr), (0, ""))
         self.assertTrue(
             stdout.startswith(
-                splash(color=False) + f"\n\nv{__version__} · Recent links\n\n"
+                splash(color=False)
+                + f"\n\nGoodLinksCTL {__version__} · Recent links\n\n"
             )
         )
         self.assertNotIn("\x1b[", stdout)

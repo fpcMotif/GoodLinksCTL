@@ -17,6 +17,51 @@ PINK_BOTTOM = (212, 31, 61)
 WHITE = (255, 255, 255)
 
 
+FONT: dict[str, tuple[str, ...]] = {
+    "A": (" ███ ", "█   █", "█████", "█   █", "█   █"),
+    "C": (" ████", "█    ", "█    ", "█    ", " ████"),
+    "D": ("████ ", "█   █", "█   █", "█   █", "████ "),
+    "G": (" ████", "█    ", "█  ██", "█   █", " ███ "),
+    "I": ("█████", "  █  ", "  █  ", "  █  ", "█████"),
+    "K": ("█   █", "█  █ ", "███  ", "█  █ ", "█   █"),
+    "L": ("█    ", "█    ", "█    ", "█    ", "█████"),
+    "N": ("█   █", "██  █", "█ █ █", "█  ██", "█   █"),
+    "O": (" ███ ", "█   █", "█   █", "█   █", " ███ "),
+    "S": (" ████", "█    ", " ███ ", "    █", "████ "),
+    "T": ("█████", "  █  ", "  █  ", "  █  ", "  █  "),
+}
+
+
+ICON_PIXELS = (
+    "    PPPPPPPP    ",
+    "  PPPPPPPPPPPP  ",
+    " PPPPPPPPPPPPPP ",
+    "PPPPWWWWWWWWPPPP",
+    "PPPWWWWWWWWWWPPP",
+    "PPPWWWWSSWWWWPPP",
+    "PPPWWWSSSSWWWPPP",
+    "PPPSSSSSSSSSSPPP",
+    "PPPWSSSSSSSSWPPP",
+    "PPPWWSSSSSSWWPPP",
+    "PPPWWSSWWSSWWPPP",
+    "PPPWWWWWWWWWWPPP",
+    "PPPWWWPPPPWWWPPP",
+    "  PPPPPPPPPPPP  ",
+)
+ICON_WIDTH = len(ICON_PIXELS[0])
+
+
+MONOCHROME_ICON = (
+    "  ▄▓▓▓▓▓▓▓▓▓▓▄",
+    " ▓▓▓▓▓▓▓▓▓▓▓▓▓▓",
+    "▓▓▓▓▄██████▄▓▓▓▓",
+    "▓▓▓▓███★████▓▓▓▓",
+    "▓▓▓▓████████▓▓▓▓",
+    "▓▓▓▓██▓▓▓▓██▓▓▓▓",
+    " ▀▓▓▓▓▓▓▓▓▓▓▓▓▀",
+)
+
+
 def _rgb(text: str, color: tuple[int, int, int], enabled: bool) -> str:
     if not enabled:
         return text
@@ -31,7 +76,7 @@ def color_enabled(*, no_color: bool, stream: Any = sys.stdout) -> bool:
     )
 
 
-def _gradient(row: int, rows: int = 8) -> tuple[int, int, int]:
+def _gradient(row: int, rows: int = 7) -> tuple[int, int, int]:
     ratio = row / max(rows - 1, 1)
     return (
         round(PINK_TOP[0] + (PINK_BOTTOM[0] - PINK_TOP[0]) * ratio),
@@ -40,51 +85,70 @@ def _gradient(row: int, rows: int = 8) -> tuple[int, int, int]:
     )
 
 
-def splash(*, color: bool) -> str:
-    logo_rows: list[list[tuple[str, tuple[int, int, int]]]] = [
-        [("  ▄▓▓▓▓▓▓▓▓▓▓▓▓▓▄", _gradient(0))],
-        [(" ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓", _gradient(1))],
-        [
-            ("▓▓▓▓▓", _gradient(2)),
-            ("▄███████▄", WHITE),
-            ("▓▓▓▓▓", _gradient(2)),
-        ],
-        [
-            ("▓▓▓▓▓", _gradient(3)),
-            ("████", WHITE),
-            ("★", _gradient(3)),
-            ("████", WHITE),
-            ("▓▓▓▓▓", _gradient(3)),
-        ],
-        [
-            ("▓▓▓▓▓", _gradient(4)),
-            ("█████████", WHITE),
-            ("▓▓▓▓▓", _gradient(4)),
-        ],
-        [
-            ("▓▓▓▓▓", _gradient(5)),
-            ("█████████", WHITE),
-            ("▓▓▓▓▓", _gradient(5)),
-        ],
-        [
-            ("▓▓▓▓▓", _gradient(6)),
-            ("██", WHITE),
-            ("▓▓▓▓▓", _gradient(6)),
-            ("██", WHITE),
-            ("▓▓▓▓▓", _gradient(6)),
-        ],
-        [(" ▀▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▀", _gradient(7))],
-    ]
-    name_rows = ["", "", "GoodLinksCTL", "Local API client", "", "", "", ""]
+def _half_block(
+    top: tuple[int, int, int] | None, bottom: tuple[int, int, int] | None
+) -> str:
+    if top is None and bottom is None:
+        return " "
+    if top is None:
+        assert bottom is not None
+        return _rgb("▄", bottom, True)
+    if bottom is None:
+        return _rgb("▀", top, True)
+    return (
+        f"\x1b[38;2;{top[0]};{top[1]};{top[2]}m"
+        f"\x1b[48;2;{bottom[0]};{bottom[1]};{bottom[2]}m▀\x1b[0m"
+    )
+
+
+def _icon_pixel(symbol: str, row: int) -> tuple[int, int, int] | None:
+    if symbol == " ":
+        return None
+    if symbol == "W":
+        return WHITE
+    if symbol == "S":
+        return PINK_BOTTOM
+    return _gradient(row, rows=len(ICON_PIXELS))
+
+
+def _color_icon() -> list[str]:
     lines: list[str] = []
-    mark_width = 19
-    for row, name in zip(logo_rows, name_rows, strict=True):
-        mark = "".join(_rgb(text, tone, color) for text, tone in row)
+    for row in range(0, len(ICON_PIXELS), 2):
+        top = ICON_PIXELS[row]
+        bottom = ICON_PIXELS[row + 1]
+        lines.append(
+            "".join(
+                _half_block(
+                    _icon_pixel(top[column], row),
+                    _icon_pixel(bottom[column], row + 1),
+                )
+                for column in range(len(top))
+            )
+        )
+    return lines
+
+
+def splash(*, color: bool) -> str:
+    mark = _color_icon() if color else list(MONOCHROME_ICON)
+    letters: list[str] = []
+    for row in range(5):
+        left = " ".join(FONT[character][row] for character in "GOODLINKS")
+        right = " ".join(FONT[character][row] for character in "CTL")
+        letters.append(
+            _rgb(left, _gradient(row + 1), color) + "  " + _rgb(right, WHITE, color)
+        )
+    name_rows = [
+        "",
+        *letters,
+        _rgb("GoodLinks", PINK_TOP, color) + _rgb("CTL", WHITE, color),
+    ]
+    lines: list[str] = []
+    for icon, name in zip(mark, name_rows, strict=True):
         if name:
-            visible_width = sum(len(text) for text, _ in row)
-            lines.append(f"{mark}{' ' * (mark_width - visible_width + 4)}{name}")
+            visible_width = ICON_WIDTH if color else len(icon)
+            lines.append(f"{icon}{' ' * (ICON_WIDTH - visible_width + 3)}{name}")
         else:
-            lines.append(mark)
+            lines.append(icon)
     return "\n".join(lines)
 
 
