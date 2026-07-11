@@ -15,22 +15,6 @@ from .jsonutil import canonical_json, sanitize_terminal
 PINK_TOP = (255, 74, 115)
 PINK_BOTTOM = (212, 31, 61)
 WHITE = (255, 255, 255)
-DIM = (151, 151, 160)
-
-
-FONT: dict[str, tuple[str, ...]] = {
-    "A": (" ███ ", "█   █", "█████", "█   █", "█   █"),
-    "C": (" ████", "█    ", "█    ", "█    ", " ████"),
-    "D": ("████ ", "█   █", "█   █", "█   █", "████ "),
-    "G": (" ████", "█    ", "█  ██", "█   █", " ███ "),
-    "I": ("█████", "  █  ", "  █  ", "  █  ", "█████"),
-    "K": ("█   █", "█  █ ", "███  ", "█  █ ", "█   █"),
-    "L": ("█    ", "█    ", "█    ", "█    ", "█████"),
-    "N": ("█   █", "██  █", "█ █ █", "█  ██", "█   █"),
-    "O": (" ███ ", "█   █", "█   █", "█   █", " ███ "),
-    "S": (" ████", "█    ", " ███ ", "    █", "████ "),
-    "T": ("█████", "  █  ", "  █  ", "  █  ", "  █  "),
-}
 
 
 def _rgb(text: str, color: tuple[int, int, int], enabled: bool) -> str:
@@ -47,7 +31,7 @@ def color_enabled(*, no_color: bool, stream: Any = sys.stdout) -> bool:
     )
 
 
-def _gradient(row: int, rows: int = 7) -> tuple[int, int, int]:
+def _gradient(row: int, rows: int = 8) -> tuple[int, int, int]:
     ratio = row / max(rows - 1, 1)
     return (
         round(PINK_TOP[0] + (PINK_BOTTOM[0] - PINK_TOP[0]) * ratio),
@@ -58,38 +42,49 @@ def _gradient(row: int, rows: int = 7) -> tuple[int, int, int]:
 
 def splash(*, color: bool) -> str:
     logo_rows: list[list[tuple[str, tuple[int, int, int]]]] = [
-        [("╭──────────────╮", _gradient(0))],
-        [("│   ", _gradient(1)), ("╭──────╮", WHITE), ("   │", _gradient(1))],
+        [("  ▄▓▓▓▓▓▓▓▓▓▓▓▓▓▄", _gradient(0))],
+        [(" ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓", _gradient(1))],
         [
-            ("│   ", _gradient(2)),
-            ("│  ", WHITE),
-            ("★", _gradient(2)),
-            ("   │", WHITE),
-            ("   │", _gradient(2)),
+            ("▓▓▓▓▓", _gradient(2)),
+            ("▄███████▄", WHITE),
+            ("▓▓▓▓▓", _gradient(2)),
         ],
-        [("│   ", _gradient(3)), ("│      │", WHITE), ("   │", _gradient(3))],
-        [("│   ", _gradient(4)), ("│  ╱╲  │", WHITE), ("   │", _gradient(4))],
-        [("│   ", _gradient(5)), ("╰╱    ╲╯", WHITE), ("   │", _gradient(5))],
-        [("╰──────────────╯", _gradient(6))],
+        [
+            ("▓▓▓▓▓", _gradient(3)),
+            ("████", WHITE),
+            ("★", _gradient(3)),
+            ("████", WHITE),
+            ("▓▓▓▓▓", _gradient(3)),
+        ],
+        [
+            ("▓▓▓▓▓", _gradient(4)),
+            ("█████████", WHITE),
+            ("▓▓▓▓▓", _gradient(4)),
+        ],
+        [
+            ("▓▓▓▓▓", _gradient(5)),
+            ("█████████", WHITE),
+            ("▓▓▓▓▓", _gradient(5)),
+        ],
+        [
+            ("▓▓▓▓▓", _gradient(6)),
+            ("██", WHITE),
+            ("▓▓▓▓▓", _gradient(6)),
+            ("██", WHITE),
+            ("▓▓▓▓▓", _gradient(6)),
+        ],
+        [(" ▀▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▀", _gradient(7))],
     ]
-    mark = ["".join(_rgb(text, tone, color) for text, tone in row) for row in logo_rows]
-    good = "GOODLINKS"
-    ctl = "CTL"
-    letters: list[str] = []
-    for row in range(5):
-        left = " ".join(FONT[character][row] for character in good)
-        right = " ".join(FONT[character][row] for character in ctl)
-        letters.append(
-            _rgb(left, _gradient(row + 1), color) + "  " + _rgb(right, WHITE, color)
-        )
-    name_rows = [
-        "",
-        *letters,
-        _rgb("GoodLinks", PINK_TOP, color) + _rgb("CTL", WHITE, color),
-    ]
-    lines = []
-    for index in range(7):
-        lines.append(f"{mark[index]}   {name_rows[index]}")
+    name_rows = ["", "", "GoodLinksCTL", "Local API client", "", "", "", ""]
+    lines: list[str] = []
+    mark_width = 19
+    for row, name in zip(logo_rows, name_rows, strict=True):
+        mark = "".join(_rgb(text, tone, color) for text, tone in row)
+        if name:
+            visible_width = sum(len(text) for text, _ in row)
+            lines.append(f"{mark}{' ' * (mark_width - visible_width + 4)}{name}")
+        else:
+            lines.append(mark)
     return "\n".join(lines)
 
 

@@ -32,6 +32,7 @@ from goodlinksctl.errors import (  # noqa: E402
     NotFoundError,
 )
 from goodlinksctl.jsonutil import canonical_json  # noqa: E402
+from goodlinksctl.output import splash  # noqa: E402
 
 
 def link(number: int, **overrides: Any) -> dict[str, Any]:
@@ -965,9 +966,11 @@ class UtilityAndSystemCommandTests(CLITestCase):
     def test_no_argument_splash_and_json_default_view(self) -> None:
         status, stdout, stderr = self.invoke(tty=True)
         self.assertEqual((status, stderr), (0, ""))
-        self.assertIn("GoodLinksCTL", stdout)
-        self.assertIn("★", stdout)
-        self.assertIn("Recent links", stdout)
+        self.assertTrue(
+            stdout.startswith(
+                splash(color=True) + f"\n\nv{__version__} · Recent links\n\n"
+            )
+        )
         self.assertIn("\x1b[38;2;", stdout)
         query = next(call[1] for call in self.api.calls if call[0] == "links")
         self.assertEqual(query, [("sort", "newestSaved"), ("limit", 5), ("offset", 0)])
@@ -975,7 +978,11 @@ class UtilityAndSystemCommandTests(CLITestCase):
         self.api.calls.clear()
         status, stdout, stderr = self.invoke("--no-color", tty=True)
         self.assertEqual((status, stderr), (0, ""))
-        self.assertIn("GoodLinksCTL", stdout)
+        self.assertTrue(
+            stdout.startswith(
+                splash(color=False) + f"\n\nv{__version__} · Recent links\n\n"
+            )
+        )
         self.assertNotIn("\x1b[", stdout)
 
         status, payload, stdout, stderr = self.invoke_json()

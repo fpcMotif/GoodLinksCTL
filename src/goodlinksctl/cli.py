@@ -2168,7 +2168,7 @@ def run(
                     splash(
                         color=color_enabled(no_color=options.no_color, stream=stdout)
                     )
-                    + f"\n\nGoodLinksCTL {__version__} · Recent links\n\n"
+                    + f"\n\nv{__version__} · Recent links\n\n"
                 )
             result = _default_view(ctx)
             _emit_result(ctx, result)
