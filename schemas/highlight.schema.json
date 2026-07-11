@@ -1,0 +1,16 @@
+{
+  "$id": "https://github.com/viticci/GoodLinksCTL/schemas/highlight.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "content": {"type": "string"},
+    "createdAt": {"format": "date-time", "type": "string"},
+    "id": {"type": "string"},
+    "linkID": {"type": "string"},
+    "markdownContent": {"type": "string"},
+    "note": {"type": ["string", "null"]}
+  },
+  "required": ["id", "linkID", "content", "markdownContent", "createdAt"],
+  "title": "GoodLinks Highlight",
+  "type": "object"
+}

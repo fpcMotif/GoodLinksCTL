@@ -1,0 +1,570 @@
+#compdef goodlinksctl
+
+_goodlinksctl() {
+  local context state line
+  typeset -A opt_args
+  local command_name='' action_name='' path_key='' word
+  local index=2 skip_value=0 after_separator=0
+  local -a commands=(
+    'links:Read and mutate links'
+    'lists:List visible lists and query main lists'
+    'tags:List tags'
+    'highlights:Search, update, and export highlights'
+    'auth:Manage the Keychain credential'
+    'setup:Validate and store a token securely'
+    'doctor:Check the app, server, auth, and installation'
+    'completions:Generate shell completions'
+    'schema:Print JSON Schemas'
+    'help:Show command help'
+    'version:Print the CLI version'
+  )
+  local -a links_actions=(
+    'list:List and search links'
+    'search:Alias for links list'
+    'get:Get links by ID or URL'
+    'current:Get the selected GoodLinks link'
+    'add:Add or upsert links'
+    'upsert:Alias for links add'
+    'update:Update links'
+    'delete:Safely bulk-delete links'
+    'content:Export article content'
+)
+  local -a lists_actions=(
+    'list:List visible GoodLinks lists'
+    'query:Query an official main list'
+)
+  local -a tags_actions=(
+    'list:List attached tags'
+)
+  local -a highlights_actions=(
+    'list:List and search highlights'
+    'search:Alias for highlights list'
+    'update:Update highlight notes'
+    'export:Export highlights as Markdown'
+)
+  local -a auth_actions=(
+    'status:Inspect credential status'
+    'set:Validate and store a token'
+    'delete:Delete the Keychain token'
+)
+
+  while (( index < CURRENT )); do
+    word=$words[index]
+    if (( skip_value )); then
+      skip_value=0
+      (( index++ ))
+      continue
+    fi
+    if (( ! after_separator )); then
+      case $word in
+        --) after_separator=1; (( index++ )); continue ;;
+        --api-url|--output-format|--timeout) skip_value=1; (( index++ )); continue ;;
+        --api-url=*|--timeout=*|--output-format=*) (( index++ )); continue ;;
+        --json|--no-color|--token-stdin|-h|--help|--version) (( index++ )); continue ;;
+        -*) (( index++ )); continue ;;
+      esac
+    fi
+    if [[ -z $command_name ]]; then
+      command_name=$word
+    elif [[ -z $action_name && ' links lists tags highlights auth ' == *" $command_name "* ]]; then
+      action_name=$word
+    fi
+    (( index++ ))
+  done
+
+  if [[ -z $command_name ]]; then
+    _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--version[Print the GoodLinksCTL version]' \
+      '1:command:->command'
+    [[ $state == command ]] && _describe 'command' commands
+    return
+  fi
+
+  if [[ -z $action_name && ' links lists tags highlights auth ' == *" $command_name "* ]]; then
+    _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '1:command:' '2:action:->action'
+    if [[ $state == action ]]; then
+      case $command_name in
+      links) _describe 'action' links_actions ;;
+      lists) _describe 'action' lists_actions ;;
+      tags) _describe 'action' tags_actions ;;
+      highlights) _describe 'action' highlights_actions ;;
+      auth) _describe 'action' auth_actions ;;
+      esac
+    fi
+    return
+  fi
+
+  path_key=$command_name
+  [[ -n $action_name ]] && path_key+=" $action_name"
+  case "$path_key" in
+    'links list')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--search[Search link text]:TEXT:' \
+      '*--tag[Filter by tag using OR semantics]:TAG:' \
+      '--starred[Filter starred state]:BOOL:(true false 1 0 yes no)' \
+      '--read[Filter read state]:BOOL:(true false 1 0 yes no)' \
+      '--tagged[Filter whether links have tags]:BOOL:(true false 1 0 yes no)' \
+      '--highlighted[Filter whether links have highlights]:BOOL:(true false 1 0 yes no)' \
+      '--word-count-min[Minimum word count]:COUNT:' \
+      '--word-count-max[Maximum word count]:COUNT:' \
+      '--added-after[Added after timestamp]:TIME:' \
+      '--added-before[Added before timestamp]:TIME:' \
+      '--read-after[Read after timestamp]:TIME:' \
+      '--read-before[Read before timestamp]:TIME:' \
+      '--sort[Official link sort order]:ORDER:(newestSaved oldestSaved newestRead oldestRead shortest longest titleA titleZ)' \
+      '--limit[Items per API page]:COUNT:' \
+      '--offset[Items to skip]:COUNT:' \
+      '--all-pages[Fetch every API page]' \
+      '--max-items[Cap an all-pages result]:COUNT:' \
+      '1:command:' \
+      '2:action:'
+      ;;
+    'links search')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--search[Search link text]:TEXT:' \
+      '*--tag[Filter by tag using OR semantics]:TAG:' \
+      '--starred[Filter starred state]:BOOL:(true false 1 0 yes no)' \
+      '--read[Filter read state]:BOOL:(true false 1 0 yes no)' \
+      '--tagged[Filter whether links have tags]:BOOL:(true false 1 0 yes no)' \
+      '--highlighted[Filter whether links have highlights]:BOOL:(true false 1 0 yes no)' \
+      '--word-count-min[Minimum word count]:COUNT:' \
+      '--word-count-max[Maximum word count]:COUNT:' \
+      '--added-after[Added after timestamp]:TIME:' \
+      '--added-before[Added before timestamp]:TIME:' \
+      '--read-after[Read after timestamp]:TIME:' \
+      '--read-before[Read before timestamp]:TIME:' \
+      '--sort[Official link sort order]:ORDER:(newestSaved oldestSaved newestRead oldestRead shortest longest titleA titleZ)' \
+      '--limit[Items per API page]:COUNT:' \
+      '--offset[Items to skip]:COUNT:' \
+      '--all-pages[Fetch every API page]' \
+      '--max-items[Cap an all-pages result]:COUNT:' \
+      '1:command:' \
+      '2:action:'
+      ;;
+    'links get')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '*--url[Get an exact saved URL]:URL:' \
+      '--stdin[Read link IDs from stdin]' \
+      '1:command:' \
+      '2:action:' \
+      '*:link ID:'
+      ;;
+    'links current')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '1:command:' \
+      '2:action:'
+      ;;
+    'links add')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--stdin[Read URLs from stdin]' \
+      '--stdin-jsonl[Read add objects as JSONL]' \
+      '--title[Set the title]:TEXT:' \
+      '--summary[Set the summary]:TEXT:' \
+      '*--tag[Set a tag]:TAG:' \
+      '--read[Mark the link read]' \
+      '--unread[Mark the link unread]' \
+      '--starred[Star the link]' \
+      '--unstarred[Do not star the link]' \
+      '--added-at[Set the added timestamp]:TIME:' \
+      '1:command:' \
+      '2:action:' \
+      '3:URL:_urls'
+      ;;
+    'links upsert')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--stdin[Read URLs from stdin]' \
+      '--stdin-jsonl[Read add objects as JSONL]' \
+      '--title[Set the title]:TEXT:' \
+      '--summary[Set the summary]:TEXT:' \
+      '*--tag[Set a tag]:TAG:' \
+      '--read[Mark the link read]' \
+      '--unread[Mark the link unread]' \
+      '--starred[Star the link]' \
+      '--unstarred[Do not star the link]' \
+      '--added-at[Set the added timestamp]:TIME:' \
+      '1:command:' \
+      '2:action:' \
+      '3:URL:_urls'
+      ;;
+    'links update')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--stdin[Read link IDs from stdin]' \
+      '--stdin-jsonl[Read updates as JSONL]' \
+      '--title[Replace the title]:TEXT:' \
+      '--summary[Replace the summary]:TEXT:' \
+      '--read[Mark links read]' \
+      '--unread[Mark links unread]' \
+      '--starred[Star links]' \
+      '--unstarred[Unstar links]' \
+      '*--add-tag[Add a tag]:TAG:' \
+      '*--remove-tag[Remove a tag]:TAG:' \
+      '*--tag[Replace the full tag array]:TAG:' \
+      '--clear-tags[Replace tags with an empty array]' \
+      '1:command:' \
+      '2:action:' \
+      '*:link ID:'
+      ;;
+    'links delete')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--stdin[Read link IDs from stdin]' \
+      '--yes[Confirm moving links to trash]' \
+      '--dry-run[Print the preflight plan only]' \
+      '--allow-partial[Delete IDs that pass a partial preflight]' \
+      '1:command:' \
+      '2:action:' \
+      '*:link ID:'
+      ;;
+    'links content')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--format[Article content format]:FORMAT:(html plaintext markdown)' \
+      '--auto-download[Allow downloading uncached content]' \
+      '--no-auto-download[Do not download uncached content]' \
+      '--save[Write output to a file]:PATH:_files' \
+      '--force[Overwrite the save path]' \
+      '1:command:' \
+      '2:action:' \
+      '3:link ID:'
+      ;;
+    'lists list')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '1:command:' \
+      '2:action:'
+      ;;
+    'lists query')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--search[Search link text]:TEXT:' \
+      '*--tag[Filter by tag using OR semantics]:TAG:' \
+      '--include-read[Include read links]' \
+      '--no-include-read[Do not include read links]' \
+      '--limit[Items per API page]:COUNT:' \
+      '--offset[Items to skip]:COUNT:' \
+      '--all-pages[Fetch every API page]' \
+      '--max-items[Cap an all-pages result]:COUNT:' \
+      '1:command:' \
+      '2:action:' \
+      '3:list:(unread read starred untagged highlighted all)'
+      ;;
+    'tags list')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '1:command:' \
+      '2:action:'
+      ;;
+    'highlights list')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '-q[Search content and notes]:TEXT:' \
+      '--query[Search content and notes]:TEXT:' \
+      '--link-id[Filter by parent link ID]:ID:' \
+      '--content[Filter highlight content]:TEXT:' \
+      '--note[Filter highlight notes]:TEXT:' \
+      '--created-after[Created after timestamp]:TIME:' \
+      '--created-before[Created before timestamp]:TIME:' \
+      '--sort[Official highlight sort order]:ORDER:(newest oldest linkID content note)' \
+      '--limit[Items per API page]:COUNT:' \
+      '--offset[Items to skip]:COUNT:' \
+      '--all-pages[Fetch every API page]' \
+      '--max-items[Cap an all-pages result]:COUNT:' \
+      '1:command:' \
+      '2:action:'
+      ;;
+    'highlights search')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '-q[Search content and notes]:TEXT:' \
+      '--query[Search content and notes]:TEXT:' \
+      '--link-id[Filter by parent link ID]:ID:' \
+      '--content[Filter highlight content]:TEXT:' \
+      '--note[Filter highlight notes]:TEXT:' \
+      '--created-after[Created after timestamp]:TIME:' \
+      '--created-before[Created before timestamp]:TIME:' \
+      '--sort[Official highlight sort order]:ORDER:(newest oldest linkID content note)' \
+      '--limit[Items per API page]:COUNT:' \
+      '--offset[Items to skip]:COUNT:' \
+      '--all-pages[Fetch every API page]' \
+      '--max-items[Cap an all-pages result]:COUNT:' \
+      '1:command:' \
+      '2:action:'
+      ;;
+    'highlights update')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--stdin[Read highlight IDs from stdin]' \
+      '--stdin-jsonl[Read highlight updates as JSONL]' \
+      '--note[Replace the note]:TEXT:' \
+      '--clear-note[Clear the note]' \
+      '1:command:' \
+      '2:action:' \
+      '*:highlight ID:'
+      ;;
+    'highlights export')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--save[Write output to a file]:PATH:_files' \
+      '--force[Overwrite the save path]' \
+      '1:command:' \
+      '2:action:' \
+      '3:link ID:'
+      ;;
+    'auth status')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--verify[Verify authenticated API access]' \
+      '1:command:' \
+      '2:action:'
+      ;;
+    'auth set')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--stdin[Read the token from stdin]' \
+      '1:command:' \
+      '2:action:'
+      ;;
+    'auth delete')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--yes[Confirm Keychain token deletion]' \
+      '1:command:' \
+      '2:action:'
+      ;;
+    'setup')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '--stdin[Read the token from stdin]' \
+      '1:command:'
+      ;;
+    'doctor')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '1:command:'
+      ;;
+    'completions')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '1:command:' \
+      '2:shell:(zsh bash fish)'
+      ;;
+    'schema')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '1:command:' \
+      '2:schema:(batch-result error highlight link all)'
+      ;;
+    'help')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '1:command:' \
+      '*:command path:'
+      ;;
+    'version')
+      _arguments -C -s -S \
+      '--api-url[GoodLinks API base URL]:URL:' \
+      '--timeout[HTTP timeout]:SECONDS:' \
+      '--output-format[Select human or JSON output]:FORMAT:(table plain json)' \
+      '--json[Emit canonical JSON]' \
+      '--no-color[Disable ANSI color]' \
+      '--token-stdin[Read a one-shot token from stdin]' \
+      '-h[Show command help]' \
+      '--help[Show command help]' \
+      '1:command:'
+      ;;
+  esac
+}
+
+_goodlinksctl "$@"

@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""GoodLinksCTL source-tree and installed launcher."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+
+def _candidate_library_dirs() -> list[Path]:
+    launcher = Path(__file__).resolve()
+    candidates: list[Path] = []
+
+    override = os.environ.get("GOODLINKSCTL_LIB_DIR")
+    if override:
+        candidates.append(Path(override).expanduser())
+
+    marker = launcher.with_name(".goodlinksctl-lib-dir")
+    try:
+        configured = marker.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        configured = ""
+    except OSError as exc:
+        sys.stderr.write(f"goodlinksctl: cannot read {marker}: {exc}\n")
+        raise SystemExit(9) from exc
+    if configured:
+        candidates.append(Path(configured).expanduser())
+
+    # A launcher used directly from the checkout finds the src-layout package.
+    candidates.append(launcher.parent.parent / "src")
+    candidates.append(Path.home() / ".local" / "share" / "goodlinksctl")
+    return candidates
+
+
+for library_dir in _candidate_library_dirs():
+    if (library_dir / "goodlinksctl" / "__init__.py").is_file():
+        sys.path.insert(0, str(library_dir))
+        break
+else:
+    sys.stderr.write(
+        "goodlinksctl: Python package not found; run ./install.sh or set "
+        "GOODLINKSCTL_LIB_DIR.\n"
+    )
+    raise SystemExit(9)
+
+from goodlinksctl.cli import entrypoint  # noqa: E402
+
+
+if __name__ == "__main__":
+    entrypoint()
