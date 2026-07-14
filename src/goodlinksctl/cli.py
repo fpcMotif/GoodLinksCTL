@@ -180,6 +180,7 @@ def _add_pagination(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--max-items",
         type=int,
+        default=argparse.SUPPRESS,
         help=(
             "Stop all-pages collection after this many items "
             f"(default: {DEFAULT_ALL_PAGES_MAX_ITEMS} with --all-pages)."
@@ -1190,7 +1191,7 @@ def _fetch_page(
     base_query: list[tuple[str, Any]],
     args: argparse.Namespace,
 ) -> PageResult:
-    max_items = args.max_items
+    max_items = getattr(args, "max_items", None)
     if args.all_pages and max_items is None:
         max_items = DEFAULT_ALL_PAGES_MAX_ITEMS
     return collect_pages(
