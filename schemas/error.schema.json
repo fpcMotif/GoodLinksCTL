@@ -1,20 +1,38 @@
 {
-  "$id": "https://github.com/viticci/GoodLinksCTL/schemas/error.schema.json",
+  "$id": "https://raw.githubusercontent.com/viticci/GoodLinksCTL/main/schemas/error.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "error": {
       "properties": {
-        "code": {"type": "string"},
-        "details": {"type": "object"},
-        "exitCode": {"minimum": 1, "type": "integer"},
-        "message": {"type": "string"}
+        "code": {
+          "type": "string"
+        },
+        "details": {
+          "type": "object"
+        },
+        "exitCode": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        }
       },
-      "required": ["code", "exitCode", "message"],
+      "required": [
+        "code",
+        "exitCode",
+        "message"
+      ],
       "type": "object"
     },
-    "ok": {"const": false}
+    "ok": {
+      "const": false
+    }
   },
-  "required": ["ok", "error"],
+  "required": [
+    "ok",
+    "error"
+  ],
   "title": "GoodLinksCTL Error",
   "type": "object"
 }

@@ -5,19 +5,122 @@
 - macOS
 - GoodLinks 3.2 or later in `/Applications/GoodLinks.app`
 - API Server enabled in GoodLinks Settings > API
-- Python 3.11 or later available as `python3`
+- Python 3.11 or later
 
-GoodLinksCTL has no third-party runtime packages.
+GoodLinksCTL has no third-party runtime dependencies.
 
-## Default install
+## Install from GitHub
 
-From the repository root:
+The recommended installation uses [uv](https://docs.astral.sh/uv/):
 
 ```sh
+uv tool install git+https://github.com/viticci/GoodLinksCTL.git
+```
+
+This installs `goodlinksctl` in uv's isolated tool environment. If the command
+is not on `PATH`, run this once and open a new terminal:
+
+```sh
+uv tool update-shell
+```
+
+Confirm the installed command:
+
+```sh
+command -v goodlinksctl
+goodlinksctl version
+```
+
+## First setup
+
+In GoodLinks Settings > API:
+
+1. Enable API Server.
+2. Copy the token.
+3. Return to Terminal and run:
+
+```sh
+pbpaste | goodlinksctl setup --stdin
+goodlinksctl doctor
+```
+
+Setup validates the token before storing it in macOS Keychain. Doctor requires
+GoodLinks 3.2 or later and checks the local dependencies without changing
+library data.
+
+See [Authentication](authentication.md) for one-shot and automation
+credentials.
+
+## Update or uninstall the GitHub installation
+
+Update to the latest commit on the default branch:
+
+```sh
+uv tool upgrade goodlinksctl
+goodlinksctl version
+goodlinksctl doctor --json
+```
+
+Remove the CLI while preserving its macOS Keychain credential:
+
+```sh
+uv tool uninstall goodlinksctl
+```
+
+To remove the credential first:
+
+```sh
+goodlinksctl auth delete --yes
+uv tool uninstall goodlinksctl
+```
+
+## Shell completions
+
+The CLI generates zsh, bash, and fish completions from its current command
+tree.
+
+### zsh
+
+```zsh
+mkdir -p ~/.local/share/zsh/site-functions
+goodlinksctl completions zsh > ~/.local/share/zsh/site-functions/_goodlinksctl
+fpath=(~/.local/share/zsh/site-functions $fpath)
+autoload -Uz compinit && compinit
+```
+
+Put the `fpath` line before `compinit` in `.zshrc` to keep it active in new
+shells.
+
+### bash
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+goodlinksctl completions bash > ~/.local/share/bash-completion/completions/goodlinksctl
+source ~/.local/share/bash-completion/completions/goodlinksctl
+```
+
+### fish
+
+```fish
+mkdir -p ~/.local/share/fish/vendor_completions.d
+goodlinksctl completions fish > ~/.local/share/fish/vendor_completions.d/goodlinksctl.fish
+```
+
+Regenerate completions after an update so they match the installed CLI.
+
+## Optional checkout installer
+
+The repository also includes a standalone installer. Use it when you want an
+inspectable `~/.local` layout, automatic installation of all three completion
+snapshots, or a custom prefix:
+
+```sh
+git clone https://github.com/viticci/GoodLinksCTL.git
+cd GoodLinksCTL
 ./install.sh
 ```
 
-The default prefix is `~/.local`:
+The default layout is:
 
 ```text
 ~/.local/bin/goodlinksctl
@@ -27,66 +130,16 @@ The default prefix is `~/.local`:
 ~/.local/share/fish/vendor_completions.d/goodlinksctl.fish
 ```
 
-The installer verifies Python, stages a fresh package, refuses to overwrite an unmanaged library directory, installs all completion snapshots, and runs the installed binary's `version` command. It does not read or change Keychain.
+The installer verifies Python, stages a fresh package, refuses to overwrite an
+unmanaged library directory, installs the committed completion snapshots, and
+runs the installed binary's version command. It never reads or changes the API
+token.
 
-If `~/.local/bin` is not already on `PATH`, add this to the appropriate shell startup file:
+If `~/.local/bin` is not on `PATH`, add this to the appropriate shell startup
+file:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
-```
-
-Then open a new shell or source the file.
-
-## First setup
-
-In GoodLinks Settings > API:
-
-1. enable API Server;
-2. copy the token;
-3. return to Terminal and run:
-
-```sh
-pbpaste | goodlinksctl setup --stdin
-goodlinksctl doctor
-```
-
-Setup validates the token before storing it in macOS Keychain. Doctor checks the installed launcher and all local dependencies without changing library data.
-
-See [Authentication](authentication.md) for one-shot and automation credentials.
-
-## Shell completions
-
-All three snapshots are installed by default.
-
-The zsh, bash, and fish completions are context-aware. They complete the command
-hierarchy, global and command-specific options, boolean values, sort orders,
-content and output formats, main-list names, schema names, and shell names.
-Once an action is selected, sibling actions are no longer offered. File
-completion is enabled only for options such as `--save` that accept a path.
-
-### zsh
-
-The default path is `~/.local/share/zsh/site-functions`. Add it to `fpath` before `compinit` if the shell does not already discover it:
-
-```zsh
-fpath=("$HOME/.local/share/zsh/site-functions" $fpath)
-autoload -Uz compinit && compinit
-```
-
-### bash
-
-Load the snapshot directly if the local bash-completion installation does not scan `~/.local/share`:
-
-```bash
-source "$HOME/.local/share/bash-completion/completions/goodlinksctl"
-```
-
-### fish
-
-Fish normally discovers `~/.local/share/fish/vendor_completions.d/goodlinksctl.fish`. To load it in the current shell:
-
-```fish
-source ~/.local/share/fish/vendor_completions.d/goodlinksctl.fish
 ```
 
 Skip completion installation when needed:
@@ -95,15 +148,11 @@ Skip completion installation when needed:
 ./install.sh --no-completions
 ```
 
-## Custom prefix
-
-Use an explicit prefix:
+Use a custom prefix:
 
 ```sh
 ./install.sh --prefix "$HOME/tools/goodlinksctl"
 ```
-
-This produces `PREFIX/bin/goodlinksctl` and `PREFIX/share/goodlinksctl`. The launcher marker records the corresponding library path, so the install is relocatable as a pair.
 
 The environment form is equivalent:
 
@@ -111,17 +160,43 @@ The environment form is equivalent:
 GOODLINKSCTL_PREFIX="$HOME/tools/goodlinksctl" ./install.sh
 ```
 
-Use the same prefix when uninstalling. Doctor's completion-path check is intentionally aimed at the default `~/.local` layout.
-
 Select a specific Python interpreter during installation:
 
 ```sh
 PYTHON=/opt/homebrew/bin/python3 ./install.sh
 ```
 
-The launcher itself uses `/usr/bin/env python3`, so the runtime `PATH` must still resolve a compatible Python.
+The launcher uses `/usr/bin/env python3`, so runtime `PATH` must still resolve a
+compatible Python.
 
-## Run from the checkout
+Update a checkout installation from the intended release or commit:
+
+```sh
+git pull --ff-only
+make check
+./install.sh
+goodlinksctl version
+goodlinksctl doctor --json
+```
+
+Preview and remove a checkout installation:
+
+```sh
+./uninstall.sh --dry-run
+./uninstall.sh
+```
+
+The Keychain credential is preserved. Delete both installed files and that
+credential only when intended:
+
+```sh
+./uninstall.sh --purge-credentials
+```
+
+Use the same `--prefix` value when uninstalling a custom-prefix installation.
+The uninstaller removes only known managed paths.
+
+## Run from a checkout
 
 The thin launcher discovers the adjacent `src` tree:
 
@@ -136,61 +211,13 @@ The package module also works during development:
 PYTHONPATH=src python3 -m goodlinksctl version
 ```
 
-No source-tree command should be used as proof that the installed CLI works. Verify the resolved installation explicitly:
+Verify the resolved installation separately before reporting that an install or
+update succeeded:
 
 ```sh
 command -v goodlinksctl
 goodlinksctl version
 goodlinksctl doctor --json
-```
-
-## Update
-
-Pull or check out the intended release, run the complete release gate, then reinstall:
-
-```sh
-make check
-./install.sh
-goodlinksctl version
-goodlinksctl doctor --json
-```
-
-The installer replaces only a library directory containing GoodLinksCTL's managed marker. Existing Keychain credentials survive updates.
-
-## Uninstall
-
-Preview the exact file plan:
-
-```sh
-./uninstall.sh --dry-run
-```
-
-Remove the installed launcher, package, and completion files:
-
-```sh
-./uninstall.sh
-```
-
-The Keychain credential is preserved and can be reused after reinstalling.
-
-Delete it only with the explicit purge flag:
-
-```sh
-./uninstall.sh --purge-credentials
-```
-
-For a custom prefix:
-
-```sh
-./uninstall.sh --prefix "$HOME/tools/goodlinksctl"
-```
-
-The uninstaller removes only known paths. It leaves `PREFIX/share/goodlinksctl` intact if the managed marker is missing, and it removes completion parent directories only when they are empty.
-
-You can delete only the credential while keeping the CLI with:
-
-```sh
-goodlinksctl auth delete --yes
 ```
 
 ## Troubleshooting
@@ -201,15 +228,14 @@ Run:
 goodlinksctl doctor
 ```
 
-Common fixes:
-
 | Failure | Action |
 | --- | --- |
-| GoodLinks app missing | Install it in `/Applications`. |
+| GoodLinks app missing or older than 3.2 | Install or update GoodLinks in `/Applications`. |
 | Python too old | Put Python 3.11 or later first on `PATH`. |
 | API server unreachable | Open GoodLinks Settings > API and enable API Server. |
-| Credential missing/rejected | Copy the current token and rerun `pbpaste \| goodlinksctl setup --stdin`. |
-| CLI not found | Add `~/.local/bin` to `PATH` and open a new shell. |
-| Completions warning | Rerun `./install.sh` and ensure the shell searches the documented path. |
+| Credential missing or rejected | Copy the current token and rerun `pbpaste \| goodlinksctl setup --stdin`. |
+| CLI not found after uv install | Run `uv tool update-shell` and open a new terminal. |
+| Completions stale | Regenerate them with `goodlinksctl completions SHELL`. |
 
-Use `goodlinksctl doctor --json` when collecting diagnostics for an agent. It redacts the token.
+Use `goodlinksctl doctor --json` when collecting diagnostics. It redacts the
+token.

@@ -9,8 +9,13 @@ The [official GoodLinks local API documentation](https://goodlinks.app/api/) is 
 - Request bodies: UTF-8 JSON
 - Client runtime: Python standard-library HTTP stack
 - Default timeout: 15 seconds
+- Maximum successful response body: 64 MiB
+- Maximum HTTP error body: 1 MiB
 
 Passing `--api-url http://localhost:9428` adds `/api/v1`. A URL that already contains an API path is used after removing its trailing slash. Credentials, query strings, and fragments are rejected in a base URL.
+
+Plain HTTP is accepted only for a loopback host. A non-loopback API origin must
+use HTTPS so the bearer token is not sent over an unencrypted connection.
 
 All path components and query values are URL encoded. Repeated `tag` and `id` query keys remain repeated instead of being joined or overwritten.
 
@@ -59,7 +64,7 @@ GoodLinksCTL passes these official names:
 
 Official link sort values are `newestSaved`, `oldestSaved`, `newestRead`, `oldestRead`, `shortest`, `longest`, `titleA`, and `titleZ`.
 
-Pagination expects an object containing `data` as an array and `hasMore` as a boolean. `--all-pages` is client-side iteration: the next offset advances by the number of records actually returned. GoodLinksCTL stops and reports `pagination_stalled` if the server says more results exist but returns an empty page.
+Pagination expects an object containing `data` as an array and `hasMore` as a boolean. `--all-pages` is client-side iteration: the next offset advances by the number of records actually returned. GoodLinksCTL stops and reports `pagination_stalled` if the server says more results exist but returns an empty page. It collects at most 100,000 items by default; `--max-items` can set a lower ceiling.
 
 ## Link bodies
 
@@ -73,7 +78,7 @@ Pagination expects an object containing `data` as an array and `hasMore` as a bo
   "tags": ["research"],
   "read": false,
   "starred": true,
-  "addedAt": "2026-07-11T10:00:00+02:00"
+  "addedAt": "2025-01-15T09:00:00Z"
 }
 ```
 
@@ -136,7 +141,7 @@ The only mutable highlight field is `note`:
 
 An empty string clears it. Highlight export is returned by GoodLinks as Markdown using the app's configured template; GoodLinksCTL does not re-render it.
 
-GoodLinksCTL forwards highlight filters exactly as documented and does not add client-side matching. During the 3.3.4 live verification, a note written by `PATCH /highlights/{id}` was immediately visible when listing the parent link's highlights, while the documented `note=` filter returned no match after a five-second retry window. The same scratch highlight remained searchable through `q=` and `content=`. This is recorded as server behavior rather than hidden behind different CLI semantics.
+GoodLinksCTL forwards highlight filters exactly as documented and does not add client-side matching.
 
 ## Error translation
 

@@ -1,12 +1,14 @@
 PYTHON ?= python3
+RUFF_VERSION ?= 0.15.21
+MYPY_VERSION ?= 2.3.0
 CLI := PYTHONPATH="$(CURDIR)/src" $(PYTHON) -m goodlinksctl
 
 .PHONY: all check test syntax lint type help-check version-check completions \
-	completions-check schemas-check install uninstall
+	completions-check schemas-check package-check install uninstall
 
 all: check
 
-check: syntax lint type version-check help-check completions-check schemas-check test
+check: syntax lint type version-check help-check completions-check schemas-check test package-check
 
 test:
 	PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(CURDIR)/src" \
@@ -17,11 +19,11 @@ syntax:
 	sh -n install.sh uninstall.sh
 
 lint:
-	uvx --from ruff ruff check src tests scripts bin/goodlinksctl
-	uvx --from ruff ruff format --check src tests scripts bin/goodlinksctl
+	uvx --from "ruff==$(RUFF_VERSION)" ruff check src tests scripts bin/goodlinksctl
+	uvx --from "ruff==$(RUFF_VERSION)" ruff format --check src tests scripts bin/goodlinksctl
 
 type:
-	uvx --from mypy mypy --python-version 3.11 --check-untyped-defs \
+	uvx --from "mypy==$(MYPY_VERSION)" mypy --python-version 3.11 --check-untyped-defs \
 		src/goodlinksctl scripts/live_smoke.py bin/goodlinksctl
 
 version-check:
@@ -69,6 +71,23 @@ schemas-check:
 		$(PYTHON) -c 'import json, sys; expected=json.load(open(sys.argv[1], encoding="utf-8")); actual=json.load(open(sys.argv[2], encoding="utf-8")); raise SystemExit(0 if expected == actual else 1)' \
 			"schemas/$$name.schema.json" "$$tmp/$$name.schema.json"; \
 	done
+
+package-check:
+	@set -e; \
+	tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' 0 1 2 3 15; \
+	uv build --out-dir "$$tmp/dist" >/dev/null; \
+	wheel=$$(find "$$tmp/dist" -name '*.whl' -print -quit); \
+	sdist=$$(find "$$tmp/dist" -name '*.tar.gz' -print -quit); \
+	test -n "$$wheel"; test -n "$$sdist"; \
+	for path in LICENSE README.md SKILL.md VERSION install.sh uninstall.sh \
+		docs/commands.md completions/_goodlinksctl schemas/link.schema.json; do \
+		tar -tzf "$$sdist" | sed 's@^[^/]*/@@' | grep -Fqx "$$path"; \
+	done; \
+	unzip -l "$$wheel" | grep -Fq 'LICENSE'; \
+	UV_TOOL_DIR="$$tmp/tools" UV_TOOL_BIN_DIR="$$tmp/bin" \
+		uv tool install --from "$$wheel" goodlinksctl >/dev/null; \
+	test "$$($$tmp/bin/goodlinksctl version)" = "GoodLinksCTL $$(cat VERSION)"
 
 install:
 	./install.sh

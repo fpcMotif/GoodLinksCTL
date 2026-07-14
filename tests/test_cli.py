@@ -493,9 +493,9 @@ class LinkReadCommandTests(CLITestCase):
             "--added-before",
             "2026-12-31T23:59:59+01:00",
             "--read-after",
-            "2026-02-01",
+            "2026-02-01T00:00:00Z",
             "--read-before",
-            "2026-11-01",
+            "2026-11-01T00:00:00Z",
             "--sort",
             "titleA",
             "--limit",
@@ -522,8 +522,8 @@ class LinkReadCommandTests(CLITestCase):
                 ("wordCountMax", 900),
                 ("addedAfter", "2026-01-01T00:00:00Z"),
                 ("addedBefore", "2026-12-31T23:59:59+01:00"),
-                ("readAfter", "2026-02-01"),
-                ("readBefore", "2026-11-01"),
+                ("readAfter", "2026-02-01T00:00:00Z"),
+                ("readBefore", "2026-11-01T00:00:00Z"),
                 ("sort", "titleA"),
                 ("limit", 3),
                 ("offset", 1),
@@ -556,6 +556,16 @@ class LinkReadCommandTests(CLITestCase):
             if call[0] == "links"
         ]
         self.assertEqual(offsets, [1, 3, 5])
+
+    def test_all_pages_applies_a_safe_default_item_cap(self) -> None:
+        with mock.patch.object(cli, "DEFAULT_ALL_PAGES_MAX_ITEMS", 3):
+            status, payload, _, _ = self.invoke_json(
+                "links", "list", "--all-pages", "--limit", "2"
+            )
+        self.assertEqual(status, 0)
+        self.assertEqual(len(payload["data"]), 3)
+        self.assertTrue(payload["hasMore"])
+        self.assertEqual(payload["meta"]["pagesFetched"], 2)
 
     def test_get_by_id_url_batch_and_current(self) -> None:
         status, payload, _, _ = self.invoke_json("links", "get", "link-1")
@@ -1192,6 +1202,39 @@ class UtilityAndSystemCommandTests(CLITestCase):
         self.assertNotIn("GOODLINKSCTL_LIB_DIR", call.kwargs["env"])
         self.assertEqual(call.kwargs["timeout"], 3)
 
+    def test_doctor_enforces_the_minimum_goodlinks_version(self) -> None:
+        def path_exists(path: Path) -> bool:
+            return str(path) in {
+                "/Applications/GoodLinks.app/Contents/Info.plist",
+                "/usr/bin/security",
+            }
+
+        with (
+            mock.patch.object(Path, "exists", autospec=True, side_effect=path_exists),
+            mock.patch.object(Path, "open", mock.mock_open(read_data=b"plist")),
+            mock.patch.object(
+                cli.plistlib,
+                "load",
+                return_value={"CFBundleShortVersionString": "3.1.9"},
+            ),
+            mock.patch.object(
+                cli.socket, "create_connection", return_value=nullcontext()
+            ),
+            mock.patch.object(
+                cli,
+                "resolve_credential",
+                return_value=Credential("doctor-secret", "keychain"),
+            ),
+            mock.patch.object(cli.shutil, "which", return_value=None),
+        ):
+            status, payload, _, _ = self.invoke_json("doctor")
+        self.assertEqual(status, 4)
+        app_check = next(
+            item for item in payload["checks"] if item["name"] == "GoodLinks app"
+        )
+        self.assertEqual(app_check["status"], "failure")
+        self.assertIn("3.2 or later", app_check["detail"])
+
     def test_structured_auth_api_connection_and_not_found_errors(self) -> None:
         failures = [
             (
@@ -1224,8 +1267,8 @@ class _HTTPResponse:
         self.headers = mock.Mock()
         self.headers.get_content_type.return_value = content_type
 
-    def read(self) -> bytes:
-        return self._body
+    def read(self, amount: int = -1) -> bytes:
+        return self._body if amount < 0 else self._body[:amount]
 
     def getcode(self) -> int:
         return self.status

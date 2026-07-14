@@ -1,8 +1,16 @@
 # GoodLinksCTL
 
-GoodLinksCTL is a dependency-free macOS CLI for the [official GoodLinks local API](https://goodlinks.app/api/). It gives people a useful no-argument view, readable tables, plain output, and a GoodLinks-inspired RGB splash. Agents get canonical pretty UTF-8 JSON, stable errors, schemas, batch input, and predictable exit codes.
+GoodLinksCTL is an unofficial, dependency-free macOS command-line client for the
+[official GoodLinks local API](https://goodlinks.app/api/). It provides readable
+terminal output for people and stable JSON, schemas, batch input, and exit codes
+for scripts and agents.
 
-It uses only Python 3.11's standard library. The token stays out of config files: persistent credentials live in macOS Keychain, with environment and stdin overrides for automation.
+GoodLinksCTL is an independent open-source project. It is not affiliated with,
+endorsed by, or supported by GoodLinks or its developer.
+
+The runtime uses only the Python 3.11 standard library. Persistent credentials
+live in macOS Keychain; environment and stdin overrides are available for
+automation.
 
 ## Install
 
@@ -11,24 +19,32 @@ Requirements:
 - macOS with GoodLinks 3.2 or later
 - the API Server enabled in GoodLinks Settings > API
 - Python 3.11 or later
+- [uv](https://docs.astral.sh/uv/) for the recommended installation
 
-From the repository:
+Install the latest version directly from GitHub:
 
 ```sh
+uv tool install git+https://github.com/viticci/GoodLinksCTL.git
+pbpaste | goodlinksctl setup --stdin
+goodlinksctl doctor
+```
+
+If `goodlinksctl` is not found, run `uv tool update-shell` once and open a new
+terminal.
+
+To install from a checkout instead, including committed zsh, bash, and fish
+completion files:
+
+```sh
+git clone https://github.com/viticci/GoodLinksCTL.git
+cd GoodLinksCTL
 ./install.sh
-pbpaste | ~/.local/bin/goodlinksctl setup --stdin
-~/.local/bin/goodlinksctl doctor
 ```
 
-The installer puts the launcher in `~/.local/bin`, the Python package in `~/.local/share/goodlinksctl`, and zsh, bash, and fish completion snapshots under `~/.local/share`. It never reads or changes the API token.
-
-Add `~/.local/bin` to `PATH` if necessary:
-
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-See [Installation](docs/installation.md) and [Authentication](docs/authentication.md) for custom prefixes, shell setup, secure one-shot credentials, and removal.
+See the [installation guide](https://github.com/viticci/GoodLinksCTL/blob/main/docs/installation.md)
+and [authentication guide](https://github.com/viticci/GoodLinksCTL/blob/main/docs/authentication.md)
+for updates, shell completions, custom prefixes, secure one-shot credentials,
+and removal.
 
 ## Start here
 
@@ -66,13 +82,19 @@ goodlinksctl links content LINK_ID --format markdown --save article.md
 goodlinksctl highlights export LINK_ID --save highlights.md
 ```
 
-`search` aliases `links list` and `highlights list`; `upsert` aliases `links add`.
+`search` aliases `links list` and `highlights list`; `upsert` aliases
+`links add`.
 
-## People and agents
+## Output and automation
 
-The default output is a table on a TTY and plain text when redirected. Select a mode explicitly with `--output-format table`, `--output-format plain`, or `--json`. Global options can appear before or after a command.
+The default output is a table on a TTY and plain text when redirected. Select a
+mode explicitly with `--output-format table`, `--output-format plain`, or
+`--json`. Global options can appear before or after a command.
 
-JSON is pretty-printed UTF-8 with sorted keys and a trailing newline. Collection responses retain the API's `data` and `hasMore` fields; `--all-pages` also adds local pagination metadata. Errors are written to stderr as a stable envelope:
+JSON is pretty-printed UTF-8 with sorted keys and a trailing newline. Collection
+responses retain the API's `data` and `hasMore` fields; `--all-pages` adds local
+pagination metadata and stops at 100,000 items by default. Errors use a stable
+envelope on stderr:
 
 ```json
 {
@@ -95,23 +117,35 @@ goodlinksctl schema batch-result
 goodlinksctl schema all
 ```
 
-## Safety
+## Safety limits
 
-- `links delete` preflights every ID and requires `--yes`; `--dry-run` never deletes.
-- A failed preflight blocks the entire delete unless `--allow-partial` is explicit.
-- Batch add, get, update, and highlight update report every item and exit 7 on any partial failure.
+- `links delete` preflights every ID and requires `--yes`; `--dry-run` never
+  deletes.
+- A failed preflight blocks the entire delete unless `--allow-partial` is
+  explicit.
+- Batch add, get, update, and highlight update report every item and exit 7 on
+  any partial failure.
+- Batch stdin accepts at most 10,000 items and 16 MiB in total; each physical
+  line is limited to 1 MiB.
+- `--all-pages` collects at most 100,000 items by default. Use `--max-items` to
+  choose a lower limit.
+- HTTP success bodies are limited to 64 MiB and error bodies to 1 MiB.
 - `--save` refuses to overwrite a file unless `--force` is present.
-- `--token-stdin` cannot share stdin with batch data. Use `GOODLINKS_TOKEN` for that case.
-- The uninstaller preserves the Keychain token unless `--purge-credentials` is explicit.
+- `--token-stdin` cannot share stdin with batch data. Use `GOODLINKS_TOKEN` for
+  that case.
+- Plain HTTP API URLs are accepted only for loopback hosts. Remote API origins
+  require HTTPS.
+- The checkout uninstaller preserves the Keychain token unless
+  `--purge-credentials` is explicit.
 
 ## Reference
 
-- [Complete command reference](docs/commands.md)
-- [API contract and endpoint mapping](docs/api-contract.md)
-- [Authentication and credential precedence](docs/authentication.md)
-- [Architecture](docs/architecture.md)
-- [Installation and removal](docs/installation.md)
-- [Agent skill](SKILL.md)
+- [Complete command reference](https://github.com/viticci/GoodLinksCTL/blob/main/docs/commands.md)
+- [API contract and endpoint mapping](https://github.com/viticci/GoodLinksCTL/blob/main/docs/api-contract.md)
+- [Authentication and credential precedence](https://github.com/viticci/GoodLinksCTL/blob/main/docs/authentication.md)
+- [Architecture](https://github.com/viticci/GoodLinksCTL/blob/main/docs/architecture.md)
+- [Installation and removal](https://github.com/viticci/GoodLinksCTL/blob/main/docs/installation.md)
+- [Agent skill](https://github.com/viticci/GoodLinksCTL/blob/main/SKILL.md)
 
 Every command has nested help and typo suggestions:
 
@@ -126,8 +160,16 @@ goodlinksctl links list --help
 make check
 ```
 
-`make check` compiles the code, checks shell syntax, runs Ruff and mypy through `uvx`, verifies version/help/completion/schema release surfaces, and runs the full standard-library test suite. The runtime remains dependency-free; development checks require [uv](https://docs.astral.sh/uv/). `make completions` deliberately refreshes committed snapshots after a command-tree change.
+`make check` compiles the code, checks shell syntax, runs pinned Ruff and mypy
+versions through `uvx`, verifies version/help/completion/schema release surfaces,
+and runs the standard-library test suite. `make completions` deliberately
+refreshes committed snapshots after a command-tree change.
 
-The release version appears in `VERSION`, `pyproject.toml`, and `src/goodlinksctl/__init__.py`; keep all three identical.
+See [CONTRIBUTING.md](https://github.com/viticci/GoodLinksCTL/blob/main/CONTRIBUTING.md)
+for the contribution workflow and [SECURITY.md](https://github.com/viticci/GoodLinksCTL/blob/main/SECURITY.md)
+for private vulnerability reporting.
 
-GoodLinksCTL is private software by Federico Viticci. All rights reserved.
+## License
+
+GoodLinksCTL is available under the MIT License. See
+[LICENSE](https://github.com/viticci/GoodLinksCTL/blob/main/LICENSE).

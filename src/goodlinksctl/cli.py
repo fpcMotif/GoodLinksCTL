@@ -9,6 +9,7 @@ import json
 import math
 import os
 import plistlib
+import re
 import shutil
 import socket
 import subprocess
@@ -41,7 +42,7 @@ from .errors import (
     IOErrorCLI,
     UsageError,
 )
-from .jsonutil import canonical_json, sanitize_tty_stream
+from .jsonutil import canonical_json, sanitize_terminal, sanitize_tty_stream
 from .output import (
     color_enabled,
     human_error,
@@ -70,6 +71,10 @@ LINK_SORTS = [
 HIGHLIGHT_SORTS = ["newest", "oldest", "linkID", "content", "note"]
 CONTENT_FORMATS = ["html", "plaintext", "markdown"]
 OUTPUT_FORMATS = ["table", "plain", "json"]
+DEFAULT_ALL_PAGES_MAX_ITEMS = 100_000
+MAX_BATCH_ITEMS = 10_000
+MAX_STDIN_BYTES = 16 * 1024 * 1024
+MINIMUM_GOODLINKS_VERSION = (3, 2)
 
 
 class Parser(argparse.ArgumentParser):
@@ -173,7 +178,12 @@ def _add_pagination(parser: argparse.ArgumentParser) -> None:
         help="Follow offset pagination until hasMore is false.",
     )
     parser.add_argument(
-        "--max-items", type=int, help="Stop all-pages collection after this many items."
+        "--max-items",
+        type=int,
+        help=(
+            "Stop all-pages collection after this many items "
+            f"(default: {DEFAULT_ALL_PAGES_MAX_ITEMS} with --all-pages)."
+        ),
     )
 
 
@@ -921,14 +931,21 @@ def _suggest_spelling(argv: Sequence[str]) -> None:
 
 def _validate_iso8601(value: str, field: str) -> None:
     try:
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
         raise UsageError(
             "invalid_timestamp",
-            f"{field} must be an ISO-8601 timestamp.",
+            f"{field} must be an ISO-8601 timestamp with a UTC offset.",
             field=field,
             value=value,
         ) from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise UsageError(
+            "invalid_timestamp",
+            f"{field} must be an ISO-8601 timestamp with a UTC offset.",
+            field=field,
+            value=value,
+        )
 
 
 def _validate_url(value: str) -> None:
@@ -1056,26 +1073,48 @@ def _validate_update_body(body: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
+def _count_stdin_bytes(line: str, line_number: int, total: int) -> int:
+    line_bytes = len(line.encode("utf-8"))
+    if line_bytes > 1_048_576:
+        raise UsageError(
+            "stdin_line_too_long", "A stdin line exceeds 1 MiB.", line=line_number
+        )
+    total += line_bytes
+    if total > MAX_STDIN_BYTES:
+        raise UsageError(
+            "stdin_too_large",
+            "Stdin input exceeds the 16 MiB batch limit; split it into smaller batches.",
+            maximumBytes=MAX_STDIN_BYTES,
+        )
+    return total
+
+
+def _check_batch_count(count: int) -> None:
+    if count > MAX_BATCH_ITEMS:
+        raise UsageError(
+            "stdin_too_many_items",
+            f"Stdin contains more than {MAX_BATCH_ITEMS} items; split it into smaller batches.",
+            maximumItems=MAX_BATCH_ITEMS,
+        )
+
+
 def _read_lines(stream: TextIO) -> list[str]:
     values: list[str] = []
+    total_bytes = 0
     for line_number, line in enumerate(stream, 1):
-        if len(line) > 1_048_576:
-            raise UsageError(
-                "stdin_line_too_long", "A stdin line exceeds 1 MiB.", line=line_number
-            )
+        total_bytes = _count_stdin_bytes(line, line_number, total_bytes)
         value = line.rstrip("\r\n")
         if value:
             values.append(value)
+            _check_batch_count(len(values))
     return values
 
 
 def _read_jsonl(stream: TextIO) -> list[dict[str, Any]]:
     values: list[dict[str, Any]] = []
+    total_bytes = 0
     for line_number, line in enumerate(stream, 1):
-        if len(line) > 1_048_576:
-            raise UsageError(
-                "stdin_line_too_long", "A JSONL line exceeds 1 MiB.", line=line_number
-            )
+        total_bytes = _count_stdin_bytes(line, line_number, total_bytes)
         if not line.strip():
             continue
         try:
@@ -1092,6 +1131,7 @@ def _read_jsonl(stream: TextIO) -> list[dict[str, Any]]:
                 "invalid_jsonl", "Each JSONL line must be an object.", line=line_number
             )
         values.append(value)
+        _check_batch_count(len(values))
     return values
 
 
@@ -1150,6 +1190,9 @@ def _fetch_page(
     base_query: list[tuple[str, Any]],
     args: argparse.Namespace,
 ) -> PageResult:
+    max_items = args.max_items
+    if args.all_pages and max_items is None:
+        max_items = DEFAULT_ALL_PAGES_MAX_ITEMS
     return collect_pages(
         lambda limit, offset: fetch(
             [*base_query, ("limit", limit), ("offset", offset)]
@@ -1157,7 +1200,7 @@ def _fetch_page(
         limit=args.limit,
         offset=args.offset,
         all_pages=args.all_pages,
-        max_items=args.max_items,
+        max_items=max_items,
     )
 
 
@@ -1732,6 +1775,13 @@ def _doctor_check(
     return {"detail": detail, "fix": fix, "name": name, "status": status}
 
 
+def _goodlinks_version(value: Any) -> tuple[int, ...] | None:
+    match = re.match(r"^\s*(\d+)\.(\d+)(?:\.(\d+))?", str(value))
+    if match is None:
+        return None
+    return tuple(int(part) for part in match.groups(default="0"))
+
+
 def handle_doctor(ctx: Context, _: argparse.Namespace, __: Parser) -> Result:
     checks: list[dict[str, Any]] = []
     app_path = Path("/Applications/GoodLinks.app")
@@ -1742,13 +1792,33 @@ def handle_doctor(ctx: Context, _: argparse.Namespace, __: Parser) -> Result:
                 version = plistlib.load(handle).get(
                     "CFBundleShortVersionString", "unknown"
                 )
-            checks.append(
-                _doctor_check(
-                    "GoodLinks app",
-                    "ok",
-                    f"Installed at {app_path} (version {version}).",
+            parsed_version = _goodlinks_version(version)
+            if parsed_version is None:
+                checks.append(
+                    _doctor_check(
+                        "GoodLinks app",
+                        "warning",
+                        f"Installed at {app_path}, but version `{version}` could not be parsed.",
+                        "Confirm GoodLinks 3.2 or later is installed.",
+                    )
                 )
-            )
+            elif parsed_version < MINIMUM_GOODLINKS_VERSION:
+                checks.append(
+                    _doctor_check(
+                        "GoodLinks app",
+                        "failure",
+                        f"Installed at {app_path} (version {version}); GoodLinks 3.2 or later is required.",
+                        "Update GoodLinks to version 3.2 or later.",
+                    )
+                )
+            else:
+                checks.append(
+                    _doctor_check(
+                        "GoodLinks app",
+                        "ok",
+                        f"Installed at {app_path} (version {version}).",
+                    )
+                )
         except (OSError, plistlib.InvalidFileException) as exc:
             checks.append(
                 _doctor_check(
@@ -1885,7 +1955,9 @@ def handle_doctor(ctx: Context, _: argparse.Namespace, __: Parser) -> Result:
                 "Installed CLI",
                 "ok" if installed_ok else "failure",
                 detail,
-                None if installed_ok else "Re-run GoodLinksCTL's installer.",
+                None
+                if installed_ok
+                else "Reinstall from GitHub with `uv tool install --force git+https://github.com/viticci/GoodLinksCTL.git`.",
             )
         )
     else:
@@ -1894,7 +1966,7 @@ def handle_doctor(ctx: Context, _: argparse.Namespace, __: Parser) -> Result:
                 "Installed CLI",
                 "warning",
                 "goodlinksctl is not currently resolvable through PATH.",
-                "Run ./install.sh and ensure ~/.local/bin is in PATH.",
+                "Install from GitHub with `uv tool install git+https://github.com/viticci/GoodLinksCTL.git`.",
             )
         )
 
@@ -1910,13 +1982,10 @@ def handle_doctor(ctx: Context, _: argparse.Namespace, __: Parser) -> Result:
     checks.append(
         _doctor_check(
             "Completions",
-            "ok" if installed_completions else "warning",
+            "ok",
             f"Installed for {', '.join(installed_completions)}."
             if installed_completions
-            else "No installed completion snapshots found.",
-            None
-            if installed_completions
-            else "Re-run ./install.sh to install zsh, bash, and fish completions.",
+            else "Not installed (optional for GitHub tool installs).",
         )
     )
 
@@ -2108,7 +2177,7 @@ def _emit_result(ctx: Context, result: Result) -> None:
             ctx.stdout.write(f"\n{result.data['reason']}\n")
     elif result.kind == "saved":
         ctx.stdout.write(
-            f"Saved {result.data['bytes']} bytes to {result.data['path']}\n"
+            f"Saved {result.data['bytes']} bytes to {sanitize_terminal(result.data['path'])}\n"
         )
     elif result.kind == "message":
         ctx.stdout.write(str(result.data.get("message", "OK")) + "\n")

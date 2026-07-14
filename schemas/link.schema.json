@@ -1,22 +1,78 @@
 {
-  "$id": "https://github.com/viticci/GoodLinksCTL/schemas/link.schema.json",
+  "$id": "https://raw.githubusercontent.com/viticci/GoodLinksCTL/main/schemas/link.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "properties": {
-    "addedAt": {"format": "date-time", "type": "string"},
-    "author": {"type": ["string", "null"]},
-    "highlighted": {"type": "boolean"},
-    "id": {"type": "string"},
-    "modifiedAt": {"format": "date-time", "type": "string"},
-    "readAt": {"format": "date-time", "type": ["string", "null"]},
-    "starred": {"type": "boolean"},
-    "summary": {"type": ["string", "null"]},
-    "tags": {"items": {"type": "string"}, "type": ["array", "null"]},
-    "title": {"type": ["string", "null"]},
-    "url": {"format": "uri", "type": "string"},
-    "wordCount": {"type": ["integer", "null"]}
+    "addedAt": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "author": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "highlighted": {
+      "type": "boolean"
+    },
+    "id": {
+      "type": "string"
+    },
+    "modifiedAt": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "readAt": {
+      "format": "date-time",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "starred": {
+      "type": "boolean"
+    },
+    "summary": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "url": {
+      "format": "uri",
+      "type": "string"
+    },
+    "wordCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
   },
-  "required": ["id", "url", "starred", "highlighted", "addedAt", "modifiedAt"],
+  "required": [
+    "id",
+    "url",
+    "starred",
+    "highlighted",
+    "addedAt",
+    "modifiedAt"
+  ],
   "title": "GoodLinks Link",
   "type": "object"
 }

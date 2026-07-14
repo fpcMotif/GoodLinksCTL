@@ -20,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from goodlinksctl.api import (  # noqa: E402
     DEFAULT_API_URL,
+    MAX_ERROR_RESPONSE_BYTES,
+    MAX_RESPONSE_BYTES,
     GoodLinksAPI,
     RejectRedirectHandler,
     Response,
@@ -57,8 +59,8 @@ class FakeResponse:
     def __exit__(self, *_: object) -> None:
         self.exited = True
 
-    def read(self) -> bytes:
-        return self._body
+    def read(self, amount: int = -1) -> bytes:
+        return self._body if amount < 0 else self._body[:amount]
 
     def getcode(self) -> int:
         return self.status
@@ -131,6 +133,22 @@ class URLTests(TestCase):
             "https://example.test:9443/custom/api",
         )
 
+    def test_plain_http_is_limited_to_loopback_hosts(self) -> None:
+        for value in (
+            "http://127.0.0.1:9428/api/v1",
+            "http://[::1]:9428/api/v1",
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(normalize_base_url(value), value)
+
+        with self.assertRaises(UsageError) as raised:
+            normalize_base_url("http://example.test/api/v1")
+        self.assertEqual(raised.exception.code, "insecure_api_url")
+        self.assertEqual(
+            normalize_base_url("https://example.test/api/v1"),
+            "https://example.test/api/v1",
+        )
+
     def test_invalid_base_urls_are_rejected(self) -> None:
         invalid = [
             "localhost:9428",
@@ -147,6 +165,18 @@ class URLTests(TestCase):
             with self.subTest(value=value), self.assertRaises(UsageError) as raised:
                 normalize_base_url(value)
             self.assertEqual(raised.exception.code, "invalid_api_url")
+            self.assertEqual(raised.exception.details, {})
+
+    def test_invalid_base_url_does_not_echo_embedded_secrets(self) -> None:
+        secret = "do-not-echo-this"
+        for value in (
+            f"http://user:{secret}@localhost/api/v1",
+            f"http://localhost/api/v1?token={secret}",
+            f"http://localhost/api/v1#{secret}",
+        ):
+            with self.subTest(value=value), self.assertRaises(UsageError) as raised:
+                normalize_base_url(value)
+            self.assertNotIn(secret, json.dumps(raised.exception.as_dict()))
 
     def test_path_component_encoding_escapes_reserved_characters_and_unicode(
         self,
@@ -315,6 +345,20 @@ class RequestTests(TestCase):
         self.assertEqual(result.content_type, "text/html")
         self.assertEqual(result.body, payload)
 
+    def test_success_response_has_a_hard_byte_limit(self) -> None:
+        response = FakeResponse(b"12345")
+        with (
+            mock.patch("goodlinksctl.api.MAX_RESPONSE_BYTES", 4),
+            self.assertRaises(APIError) as raised,
+        ):
+            GoodLinksAPI("token", transport=RecordingTransport(response)).request(
+                "GET", "links"
+            )
+        self.assertEqual(raised.exception.code, "response_too_large")
+        self.assertEqual(raised.exception.details["maximumBytes"], 4)
+        self.assertEqual(raised.exception.details["responseKind"], "successful")
+        self.assertEqual(MAX_RESPONSE_BYTES, 64 * 1024 * 1024)
+
     def test_401_maps_to_auth_error_with_stable_details(self) -> None:
         error = http_error(
             401, b'{"error":"bad token","details":{"hint":"replace it"}}'
@@ -393,6 +437,21 @@ class RequestTests(TestCase):
         self.assertEqual(str(raised.exception), "GoodLinks returned HTTP 500.")
         self.assertNotIn("serverError", raised.exception.details)
         self.assertNotIn("serverDetails", raised.exception.details)
+
+    def test_error_response_has_a_smaller_hard_byte_limit(self) -> None:
+        error = http_error(500, b"12345")
+        self.addCleanup(error.close)
+        with (
+            mock.patch("goodlinksctl.api.MAX_ERROR_RESPONSE_BYTES", 4),
+            self.assertRaises(APIError) as raised,
+        ):
+            GoodLinksAPI("token", transport=RecordingTransport(error)).request(
+                "GET", "links"
+            )
+        self.assertEqual(raised.exception.code, "response_too_large")
+        self.assertEqual(raised.exception.details["maximumBytes"], 4)
+        self.assertEqual(raised.exception.details["responseKind"], "error")
+        self.assertEqual(MAX_ERROR_RESPONSE_BYTES, 1024 * 1024)
 
     def test_connection_failures_map_to_connection_error(self) -> None:
         failures = [

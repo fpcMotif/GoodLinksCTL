@@ -324,6 +324,14 @@ class ValidationTests(CLITestCase):
             "--added-at",
             "yesterday",
         )
+        self.assert_usage(
+            "invalid_timestamp",
+            "links",
+            "add",
+            "https://example.com",
+            "--added-at",
+            "2026-07-14T10:00:00",
+        )
         self.assertFalse(any(call[0] == "add_link" for call in self.api.calls))
 
     def test_update_validation(self) -> None:
@@ -366,6 +374,10 @@ class ValidationTests(CLITestCase):
                 ("links", "list", "--word-count-min", "5", "--word-count-max", "4"),
             ),
             ("invalid_timestamp", ("links", "list", "--added-after", "not-a-date")),
+            (
+                "invalid_timestamp",
+                ("links", "list", "--added-after", "2026-07-14T10:00:00"),
+            ),
             (
                 "invalid_timestamp",
                 ("highlights", "list", "--created-before", "not-a-date"),
@@ -496,6 +508,45 @@ class FileAndCredentialSafetyTests(CLITestCase):
         self.assertEqual((status, stderr), (0, ""))
         self.assertEqual(stdout, dangerous)
 
+    def test_batch_stdin_has_item_and_aggregate_byte_limits(self) -> None:
+        def assert_usage(expected_code: str, *arguments: str, stdin_text: str) -> None:
+            status, payload, stdout, stderr = self.invoke_json(
+                *arguments, stdin_text=stdin_text
+            )
+            self.assertEqual(status, 2)
+            self.assertEqual(stdout, "")
+            self.assertTrue(stderr)
+            self.assertEqual(payload["error"]["code"], expected_code)
+
+        with mock.patch.object(cli, "MAX_BATCH_ITEMS", 2):
+            assert_usage(
+                "stdin_too_many_items",
+                "links",
+                "get",
+                "--stdin",
+                stdin_text="one\ntwo\nthree\n",
+            )
+            assert_usage(
+                "stdin_too_many_items",
+                "links",
+                "add",
+                "--stdin-jsonl",
+                stdin_text=(
+                    '{"url":"https://one.example"}\n'
+                    '{"url":"https://two.example"}\n'
+                    '{"url":"https://three.example"}\n'
+                ),
+            )
+
+        with mock.patch.object(cli, "MAX_STDIN_BYTES", 8):
+            assert_usage(
+                "stdin_too_large",
+                "links",
+                "get",
+                "--stdin",
+                stdin_text="1234\n5678\n",
+            )
+
     def test_content_save_refuses_overwrite_then_force_replaces_atomically(
         self,
     ) -> None:
@@ -555,6 +606,23 @@ class FileAndCredentialSafetyTests(CLITestCase):
             )
             self.assertEqual(status, 9)
             self.assertEqual(payload["error"]["code"], "file_exists")
+
+    def test_human_save_receipt_sanitizes_control_characters_in_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            destination = Path(temporary) / "article\x9b31m.md"
+            status, stdout, stderr = self.invoke(
+                "links",
+                "content",
+                "link-1",
+                "--format",
+                "markdown",
+                "--save",
+                str(destination),
+                tty=True,
+            )
+        self.assertEqual((status, stderr), (0, ""))
+        self.assertNotIn("\x9b", stdout)
+        self.assertIn("article�31m.md", stdout)
 
     def test_unwritable_destination_is_structured_io_error(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

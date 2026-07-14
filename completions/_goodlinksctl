@@ -140,7 +140,7 @@ _goodlinksctl() {
       '--limit[Items per API page]:COUNT:' \
       '--offset[Items to skip]:COUNT:' \
       '--all-pages[Fetch every API page]' \
-      '--max-items[Cap an all-pages result]:COUNT:' \
+      '--max-items[Cap an all-pages result (default 100000)]:COUNT:' \
       '1:command:' \
       '2:action:'
       ;;
@@ -170,7 +170,7 @@ _goodlinksctl() {
       '--limit[Items per API page]:COUNT:' \
       '--offset[Items to skip]:COUNT:' \
       '--all-pages[Fetch every API page]' \
-      '--max-items[Cap an all-pages result]:COUNT:' \
+      '--max-items[Cap an all-pages result (default 100000)]:COUNT:' \
       '1:command:' \
       '2:action:'
       ;;
@@ -344,7 +344,7 @@ _goodlinksctl() {
       '--limit[Items per API page]:COUNT:' \
       '--offset[Items to skip]:COUNT:' \
       '--all-pages[Fetch every API page]' \
-      '--max-items[Cap an all-pages result]:COUNT:' \
+      '--max-items[Cap an all-pages result (default 100000)]:COUNT:' \
       '1:command:' \
       '2:action:' \
       '3:list:(unread read starred untagged highlighted all)'
@@ -383,7 +383,7 @@ _goodlinksctl() {
       '--limit[Items per API page]:COUNT:' \
       '--offset[Items to skip]:COUNT:' \
       '--all-pages[Fetch every API page]' \
-      '--max-items[Cap an all-pages result]:COUNT:' \
+      '--max-items[Cap an all-pages result (default 100000)]:COUNT:' \
       '1:command:' \
       '2:action:'
       ;;
@@ -408,7 +408,7 @@ _goodlinksctl() {
       '--limit[Items per API page]:COUNT:' \
       '--offset[Items to skip]:COUNT:' \
       '--all-pages[Fetch every API page]' \
-      '--max-items[Cap an all-pages result]:COUNT:' \
+      '--max-items[Cap an all-pages result (default 100000)]:COUNT:' \
       '1:command:' \
       '2:action:'
       ;;

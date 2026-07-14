@@ -12,7 +12,7 @@ Global options may appear before or after the command, up to a literal `--` sepa
 
 | Option | Meaning |
 | --- | --- |
-| `--api-url URL` | API base URL. Default: `http://localhost:9428/api/v1`. Environment: `GOODLINKS_API_URL`. A host URL with no path gains `/api/v1`. |
+| `--api-url URL` | API base URL. Default: `http://localhost:9428/api/v1`. Environment: `GOODLINKS_API_URL`. A host URL with no path gains `/api/v1`. Plain HTTP is limited to loopback hosts; remote origins require HTTPS. |
 | `--timeout SECONDS` | Positive HTTP timeout. Default: `15`. Environment: `GOODLINKS_TIMEOUT`. |
 | `--output-format table\|plain\|json` | Select explicit output. The implicit default is table on a TTY and plain when redirected. |
 | `--json` | Alias for `--output-format json`. |
@@ -40,10 +40,10 @@ The human view prints the GoodLinks logo, CLI name and five newest saved links. 
 | --- | --- |
 | `--limit N` | API page size, 1 through 1000. Default: 20. |
 | `--offset N` | Nonnegative starting offset. Default: 0. |
-| `--all-pages` | Fetch successive pages until `hasMore` is false. |
-| `--max-items N` | Stop an all-pages run after N items. |
+| `--all-pages` | Fetch successive pages until `hasMore` is false, up to 100,000 items by default. |
+| `--max-items N` | Set a lower item ceiling for an all-pages run. Maximum: 100,000. |
 
-Without `--all-pages`, exactly one API page is fetched. With it, JSON adds `meta.pageSize`, `meta.pagesFetched`, and `meta.startOffset`. If `--max-items` stops early, `hasMore` can remain true.
+Without `--all-pages`, exactly one API page is fetched. With it, JSON adds `meta.pageSize`, `meta.pagesFetched`, and `meta.startOffset`. If an item ceiling stops collection early, `hasMore` can remain true.
 
 ## `links`
 
@@ -130,7 +130,7 @@ Posts a link. GoodLinks upserts an existing URL according to the official API co
 JSONL accepts only these keys:
 
 ```json
-{"url":"https://example.com","title":"Example","summary":"Optional","tags":["research"],"read":false,"starred":true,"addedAt":"2026-07-11T10:00:00+02:00"}
+{"url":"https://example.com","title":"Example","summary":"Optional","tags":["research"],"read":false,"starred":true,"addedAt":"2025-01-15T09:00:00Z"}
 ```
 
 `url` is required and must be an absolute HTTP or HTTPS URL. `tags` must be an array of nonempty strings, each no longer than 100 characters. Shared command-line fields do not merge into JSONL objects.
@@ -319,7 +319,7 @@ goodlinksctl doctor
 goodlinksctl doctor --json
 ```
 
-Checks the GoodLinks app/version, Python runtime, Keychain CLI, API socket, credential, authenticated request, installed launcher, and completion snapshots. It is read-only and always redacts the token. Any failure makes doctor exit 4; warnings alone do not.
+Checks that GoodLinks 3.2 or later is installed, plus the Python runtime, Keychain CLI, API socket, credential, authenticated request, installed launcher, and completion snapshots. It is read-only and always redacts the token. Any failure makes doctor exit 4; warnings alone do not.
 
 ## Release and discovery commands
 
@@ -365,7 +365,9 @@ Prints `GoodLinksCTL VERSION`.
 
 ## Batch input and result rules
 
-Newline input ignores blank lines. Each physical input line is limited to 1 MiB. JSONL requires one JSON object per nonblank line; arrays and scalar lines are rejected before any operation starts.
+Newline input ignores blank lines. Batch stdin accepts at most 10,000 nonblank items and 16 MiB in total; each physical line is limited to 1 MiB. JSONL requires one JSON object per nonblank line; arrays and scalar lines are rejected before any operation starts.
+
+HTTP success responses are limited to 64 MiB and HTTP error bodies to 1 MiB.
 
 Independent batch operations return:
 

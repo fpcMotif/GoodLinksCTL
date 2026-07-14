@@ -1,0 +1,62 @@
+name: Bug report
+description: Report reproducible incorrect GoodLinksCTL behavior
+title: "Bug: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include API tokens, private URLs, saved article contents, or vulnerability details. Use private vulnerability reporting for security issues.
+  - type: input
+    id: version
+    attributes:
+      label: GoodLinksCTL version
+      description: Output of `goodlinksctl version`.
+      placeholder: GoodLinksCTL 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: macOS, Python, and GoodLinks versions.
+      placeholder: macOS 15.x, Python 3.12.x, GoodLinks 3.2.x
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command or workflow
+      description: Redact tokens, private URLs, IDs, titles, and local paths.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include sanitized stderr or JSON output when useful.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized doctor output
+      description: Optional output from `goodlinksctl doctor --json`. Check it carefully before submitting.
+      render: json
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I removed credentials and private library data.
+          required: true
+        - label: I searched existing issues for this problem.
+          required: true

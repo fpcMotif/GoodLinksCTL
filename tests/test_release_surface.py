@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -201,6 +202,9 @@ class DocumentationSurfaceTests(unittest.TestCase):
         paths = [
             "README.md",
             "SKILL.md",
+            "CONTRIBUTING.md",
+            "SECURITY.md",
+            "CODE_OF_CONDUCT.md",
             "docs/architecture.md",
             "docs/commands.md",
             "docs/installation.md",
@@ -211,6 +215,56 @@ class DocumentationSurfaceTests(unittest.TestCase):
             with self.subTest(path=relative):
                 content = (ROOT / relative).read_text(encoding="utf-8")
                 self.assertGreater(len(content), 500)
+
+    def test_public_documentation_is_generic_and_links_resolve(self) -> None:
+        paths = [
+            ROOT / "README.md",
+            ROOT / "SKILL.md",
+            ROOT / "CONTRIBUTING.md",
+            ROOT / "SECURITY.md",
+            ROOT / "CODE_OF_CONDUCT.md",
+            *sorted((ROOT / "docs").glob("*.md")),
+        ]
+        forbidden = ("Federico", "private software", "All rights reserved")
+        link_pattern = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+        for path in paths:
+            content = path.read_text(encoding="utf-8")
+            with self.subTest(path=path.relative_to(ROOT)):
+                for phrase in forbidden:
+                    self.assertNotIn(phrase, content)
+                for target in link_pattern.findall(content):
+                    if target.startswith(("http://", "https://", "mailto:", "#")):
+                        continue
+                    target_path = target.split("#", 1)[0]
+                    if not target_path:
+                        continue
+                    self.assertTrue(
+                        (path.parent / target_path).resolve().exists(),
+                        f"broken link {target!r} in {path.relative_to(ROOT)}",
+                    )
+
+    def test_github_install_and_open_source_metadata(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "uv tool install git+https://github.com/viticci/GoodLinksCTL.git",
+            readme,
+        )
+        with (ROOT / "pyproject.toml").open("rb") as handle:
+            metadata = tomllib.load(handle)
+        self.assertEqual(metadata["project"]["license"], "MIT")
+        self.assertEqual(metadata["project"]["license-files"], ["LICENSE"])
+        self.assertEqual(metadata["build-system"]["requires"], ["setuptools==83.0.0"])
+        self.assertIn("MIT License", (ROOT / "LICENSE").read_text(encoding="utf-8"))
+        manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8")
+        for required in ("LICENSE", "README.md", "SKILL.md", "docs", "schemas"):
+            self.assertIn(required, manifest)
+
+    def test_ci_actions_are_pinned_to_commits(self) -> None:
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        actions = re.findall(r"uses:\s+[^@\s]+@([^\s]+)", workflow)
+        self.assertGreaterEqual(len(actions), 2)
+        for revision in actions:
+            self.assertRegex(revision, r"^[0-9a-f]{40}$")
 
     def test_command_reference_names_every_public_path_and_exit(self) -> None:
         content = (ROOT / "docs/commands.md").read_text(encoding="utf-8")
@@ -251,6 +305,7 @@ class DocumentationSurfaceTests(unittest.TestCase):
             "--dry-run",
             "exit 7",
             "Never print the token",
+            "explicit user authorization",
         ):
             self.assertIn(phrase, content)
 

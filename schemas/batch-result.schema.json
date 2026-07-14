@@ -1,20 +1,44 @@
 {
-  "$id": "https://github.com/viticci/GoodLinksCTL/schemas/batch-result.schema.json",
+  "$id": "https://raw.githubusercontent.com/viticci/GoodLinksCTL/main/schemas/batch-result.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "ok": {"type": "boolean"},
-    "results": {"items": {"type": "object"}, "type": "array"},
+    "ok": {
+      "type": "boolean"
+    },
+    "results": {
+      "items": {
+        "type": "object"
+      },
+      "type": "array"
+    },
     "summary": {
       "properties": {
-        "failed": {"minimum": 0, "type": "integer"},
-        "succeeded": {"minimum": 0, "type": "integer"},
-        "total": {"minimum": 0, "type": "integer"}
+        "failed": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "succeeded": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0,
+          "type": "integer"
+        }
       },
-      "required": ["failed", "succeeded", "total"],
+      "required": [
+        "failed",
+        "succeeded",
+        "total"
+      ],
       "type": "object"
     }
   },
-  "required": ["ok", "results", "summary"],
+  "required": [
+    "ok",
+    "results",
+    "summary"
+  ],
   "title": "GoodLinksCTL Batch Result",
   "type": "object"
 }

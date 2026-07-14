@@ -7,7 +7,7 @@ from typing import Any
 
 LINK_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/viticci/GoodLinksCTL/schemas/link.schema.json",
+    "$id": "https://raw.githubusercontent.com/viticci/GoodLinksCTL/main/schemas/link.schema.json",
     "title": "GoodLinks Link",
     "type": "object",
     "additionalProperties": True,
@@ -30,7 +30,7 @@ LINK_SCHEMA: dict[str, Any] = {
 
 HIGHLIGHT_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/viticci/GoodLinksCTL/schemas/highlight.schema.json",
+    "$id": "https://raw.githubusercontent.com/viticci/GoodLinksCTL/main/schemas/highlight.schema.json",
     "title": "GoodLinks Highlight",
     "type": "object",
     "additionalProperties": True,
@@ -47,7 +47,7 @@ HIGHLIGHT_SCHEMA: dict[str, Any] = {
 
 ERROR_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/viticci/GoodLinksCTL/schemas/error.schema.json",
+    "$id": "https://raw.githubusercontent.com/viticci/GoodLinksCTL/main/schemas/error.schema.json",
     "title": "GoodLinksCTL Error",
     "type": "object",
     "required": ["ok", "error"],
@@ -68,7 +68,7 @@ ERROR_SCHEMA: dict[str, Any] = {
 
 BATCH_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/viticci/GoodLinksCTL/schemas/batch-result.schema.json",
+    "$id": "https://raw.githubusercontent.com/viticci/GoodLinksCTL/main/schemas/batch-result.schema.json",
     "title": "GoodLinksCTL Batch Result",
     "type": "object",
     "required": ["ok", "results", "summary"],

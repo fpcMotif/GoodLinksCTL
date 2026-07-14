@@ -1,6 +1,6 @@
 # Architecture
 
-GoodLinksCTL is a small Python 3.11 application built entirely on the standard library. It has no daemon, database, package manager, background task, analytics, or network dependency beyond the GoodLinks API on the configured host.
+GoodLinksCTL is a small Python 3.11 application built entirely on the standard library. It has no daemon, database, background task, analytics, or network dependency beyond the GoodLinks API on the configured host.
 
 ## Design goals
 
@@ -9,7 +9,8 @@ GoodLinksCTL is a small Python 3.11 application built entirely on the standard l
 - Be deterministic for agents: canonical JSON, schemas, stable exit codes, stderr errors, batch item results, and explicit pagination.
 - Keep credentials out of files and command arguments.
 - Make destructive operations visibly harder than reads.
-- Install as ordinary inspectable files under `~/.local`.
+- Support an isolated `uv` tool install and an inspectable checkout installation
+  under `~/.local`.
 
 ## Package map
 
@@ -30,7 +31,7 @@ GoodLinksCTL is a small Python 3.11 application built entirely on the standard l
 | `install.sh`, `uninstall.sh` | Managed local installation lifecycle. |
 | `tests/` | Standard-library unit and integration-style CLI tests. |
 
-The API transport is injected into the CLI context for tests, so parser/handler behavior can be exercised without reading a real token or touching Federico's library.
+The API transport is injected into the CLI context for tests, so parser and handler behavior can be exercised without reading a real token or touching a user's library.
 
 ## Request path
 
@@ -51,6 +52,10 @@ Global option extraction lets `--json`, `--api-url`, `--timeout`, `--no-color`, 
 ## HTTP boundary
 
 `GoodLinksAPI` owns every official endpoint. Path components use percent encoding with no safe characters; query construction preserves order and repeated keys. JSON request bodies use UTF-8 and compact separators. Response rendering never has access to the bearer header.
+
+Plain HTTP is allowed only for loopback hosts; remote origins require HTTPS.
+The transport limits successful response bodies to 64 MiB and HTTP error bodies
+to 1 MiB before decoding them.
 
 The client distinguishes:
 
@@ -78,13 +83,13 @@ Structured errors use the same encoding on stderr. Raw article and highlight con
 
 GoodLinks supplies offset pages with `data` and `hasMore`. A normal collection command fetches one page. `--all-pages` repeatedly requests the next offset, advancing by the number of returned items rather than assuming a full page. This matters when a server returns fewer than `limit` while still reporting more results.
 
-The collector fails if `hasMore` is true on an empty page, preventing an infinite loop. `--max-items` truncates client collection without pretending the server is exhausted.
+The collector fails if `hasMore` is true on an empty page, preventing an infinite loop. All-pages collection has a default 100,000-item ceiling. `--max-items` can choose a lower limit without pretending the server is exhausted.
 
 ## Batch behavior
 
 Get, add, link update, and highlight update can perform independent operations. Each item produces either `data` or its structured error. The aggregate exits 7 when any item fails, while retaining all successful results.
 
-Batch validation that applies to the complete input, such as malformed JSONL or an unsupported field, happens before API operations. Per-record API failures happen during the batch and are reported per item.
+Batch validation that applies to the complete input, such as malformed JSONL or an unsupported field, happens before API operations. Per-record API failures happen during the batch and are reported per item. Batch stdin is limited to 10,000 items and 16 MiB in total, with a 1 MiB limit per physical line.
 
 Bulk delete is different because the API has one repeated-ID call. The CLI first fetches every distinct target. A failed preflight blocks deletion unless `--allow-partial` is explicit; confirmation remains required independently.
 
@@ -94,9 +99,9 @@ The persistent token is one macOS generic-password item. Resolution produces a t
 
 The installer never imports the auth module, invokes `security`, or migrates credentials. The uninstaller touches the Keychain item only under explicit `--purge-credentials`.
 
-## Installation layout
+## Checkout installation layout
 
-Default managed paths:
+The optional `install.sh` path uses these managed locations by default:
 
 ```text
 ~/.local/bin/goodlinksctl
@@ -136,4 +141,4 @@ Completions and schemas are both executable CLI output and committed snapshots. 
 - generated schema equality;
 - the complete standard-library test suite.
 
-Live API verification is a separate smoke phase because it depends on GoodLinks, a real credential, and Federico's current library. Live mutation tests must use uniquely named scratch records and clean up only the IDs created by that run.
+Live API verification is a separate smoke phase because it depends on GoodLinks and a real credential. Live mutation tests require explicit authorization, must use uniquely named scratch records, and must clean up only the IDs created by that run.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import ipaddress
 import math
 import socket
 import urllib.error
@@ -16,6 +17,8 @@ from .errors import APIError, AuthError, ConnectionError, NotFoundError, UsageEr
 
 
 DEFAULT_API_URL = "http://localhost:9428/api/v1"
+MAX_RESPONSE_BYTES = 64 * 1024 * 1024
+MAX_ERROR_RESPONSE_BYTES = 1024 * 1024
 
 
 class Transport(Protocol):
@@ -77,6 +80,15 @@ class Response:
             ) from exc
 
 
+def _is_loopback_host(hostname: str) -> bool:
+    if hostname.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        return False
+
+
 def normalize_base_url(value: str) -> str:
     value = value.strip().rstrip("/")
     try:
@@ -86,13 +98,11 @@ def normalize_base_url(value: str) -> str:
         raise UsageError(
             "invalid_api_url",
             "API URL must be a valid absolute HTTP or HTTPS URL.",
-            value=value,
         ) from exc
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise UsageError(
             "invalid_api_url",
             "API URL must be an absolute HTTP or HTTPS URL.",
-            value=value,
         )
     if (
         parsed.query
@@ -104,12 +114,39 @@ def normalize_base_url(value: str) -> str:
         raise UsageError(
             "invalid_api_url",
             "API URL cannot contain credentials, a query, or a fragment.",
-            value=value,
+        )
+    if parsed.scheme == "http" and not _is_loopback_host(parsed.hostname):
+        raise UsageError(
+            "insecure_api_url",
+            "Plain HTTP is allowed only for a loopback GoodLinks API; use HTTPS for remote hosts.",
         )
     path = parsed.path.rstrip("/")
     if not path:
         path = "/api/v1"
     return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
+
+
+def _read_limited_response(
+    stream: Any,
+    maximum: int,
+    *,
+    response_kind: str,
+    method: str,
+    path: str,
+    status: int,
+) -> bytes:
+    payload = stream.read(maximum + 1)
+    if len(payload) > maximum:
+        raise APIError(
+            "response_too_large",
+            f"GoodLinks returned a {response_kind} response larger than the {maximum}-byte client limit.",
+            maximumBytes=maximum,
+            method=method,
+            path="/" + path.lstrip("/"),
+            responseKind=response_kind,
+            status=status,
+        )
+    return payload
 
 
 def _error_payload(body: bytes) -> tuple[str | None, Any | None]:
@@ -203,8 +240,15 @@ class GoodLinksAPI:
         try:
             response = self.transport.open(request, self.timeout)
             with response:
-                payload = response.read()
                 status = int(getattr(response, "status", response.getcode()))
+                payload = _read_limited_response(
+                    response,
+                    MAX_RESPONSE_BYTES,
+                    response_kind="successful",
+                    method=method,
+                    path=path,
+                    status=status,
+                )
                 content_type = (
                     response.headers.get_content_type()
                     if response.headers
@@ -213,7 +257,14 @@ class GoodLinksAPI:
                 return Response(status, content_type, payload)
         except urllib.error.HTTPError as exc:
             try:
-                payload = exc.read()
+                payload = _read_limited_response(
+                    exc,
+                    MAX_ERROR_RESPONSE_BYTES,
+                    response_kind="error",
+                    method=method,
+                    path=path,
+                    status=exc.code,
+                )
             finally:
                 exc.close()
             server_message, server_details = _error_payload(payload)

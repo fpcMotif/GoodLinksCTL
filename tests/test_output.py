@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from goodlinksctl.output import MONOCHROME_ICON, splash  # noqa: E402
+from goodlinksctl.jsonutil import sanitize_terminal, sanitize_tty_stream  # noqa: E402
 
 
 ANSI_COLOR = re.compile(r"\x1b\[[0-9;]*m")
@@ -43,3 +44,10 @@ class SplashTests(TestCase):
         self.assertIn("\x1b[38;2;255;74;115m", colored)
         self.assertIn("\x1b[38;2;212;31;61m", colored)
         self.assertIn("\x1b[48;2;", colored)
+
+
+class TerminalSanitizationTests(TestCase):
+    def test_c1_controls_are_neutralized_in_human_output(self) -> None:
+        dangerous = "before\x9b31mafter\x9dtitle"
+        self.assertEqual(sanitize_terminal(dangerous), "before�31mafter�title")
+        self.assertEqual(sanitize_tty_stream(dangerous), "before�31mafter�title")

@@ -150,7 +150,11 @@ PAGINATION_OPTIONS = (
     option("--limit", description="Items per API page", value_name="COUNT"),
     option("--offset", description="Items to skip", value_name="COUNT"),
     option("--all-pages", description="Fetch every API page"),
-    option("--max-items", description="Cap an all-pages result", value_name="COUNT"),
+    option(
+        "--max-items",
+        description="Cap an all-pages result (default 100000)",
+        value_name="COUNT",
+    ),
 )
 
 LINK_FILTER_OPTIONS = (

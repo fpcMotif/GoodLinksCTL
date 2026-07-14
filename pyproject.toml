@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools==83.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,9 +8,17 @@ version = "1.0.0"
 description = "A human- and agent-friendly CLI for the GoodLinks local API"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {text = "All rights reserved"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{name = "Federico Viticci"}]
 dependencies = []
+keywords = ["goodlinks", "read-later", "cli", "macos"]
+
+[project.urls]
+Homepage = "https://github.com/viticci/GoodLinksCTL"
+Documentation = "https://github.com/viticci/GoodLinksCTL#readme"
+Issues = "https://github.com/viticci/GoodLinksCTL/issues"
+Repository = "https://github.com/viticci/GoodLinksCTL.git"
 
 [project.scripts]
 goodlinksctl = "goodlinksctl.cli:entrypoint"

@@ -88,6 +88,10 @@ GOODLINKS_API_URL=http://localhost:9428/api/v1
 GOODLINKS_TIMEOUT=15
 ```
 
+Plain HTTP is accepted only for loopback hosts such as `localhost`,
+`127.0.0.1`, and `::1`. A non-loopback API origin must use HTTPS. This keeps a
+bearer token out of unencrypted network traffic.
+
 Override per command:
 
 ```sh
