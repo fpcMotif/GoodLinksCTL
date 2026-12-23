@@ -1,0 +1,114 @@
+namespace goodlinksctl
+
+const MAX_DEPTH: u64 = 64
+
+@derive(Copy)
+pub struct Unlike {}
+
+pub fn is_steady_number(token: [u8]) -> bool {
+    let start: u64 = if token.len() > 0 && token[0] == '-' { 1 } else { 0 }
+    let digits: u64 = 0
+    let point: Option<u64> = .None
+    for i in start..token.len() {
+        if token[i] == '.' {
+            point = .Some(i)
+        } else if token[i] >= '0' && token[i] <= '9' {
+            digits += 1
+        } else {
+            return false
+        }
+    }
+    if digits == 0 || digits > 15 { return false }
+    let .Some(at) = point else { return !(start == 1 && token[1] == '0') }
+    let last = token[token.len() - 1]
+    if last == '0' && at + 2 != token.len() { return false }
+    token[start] != '0' || (at + 1 < token.len() && token[at + 1] != '0')
+}
+
+priv fn new_line(mut out: std.bytes.Bytes, depth: u64) {
+    out.push_byte('\n')
+    for _ in 0..depth { out.push_str("  ") }
+}
+
+priv fn value(c: std.json.Cursor, depth: u64, mut out: std.bytes.Bytes) fails { std.json.Bad, Unlike } {
+    if depth > MAX_DEPTH { fail Unlike {} }
+    match c.kind()? {
+        .Null => {
+            c.as_null()?
+            out.push_str("null")
+        }
+        .Bool => out.push_str(if c.as_bool()? { "true" } else { "false" })
+        .Number => {
+            let token = c.raw()?
+            if !is_steady_number(token) { fail Unlike {} }
+            out.push_bytes(token)
+        }
+        .Str => {
+            let text = c.as_str()?
+            if text.contains("�") { fail Unlike {} }
+            std.json.push_str(mut out, text)
+        }
+        .Array => {
+            let items = c
+            let any = false
+            while items.next_elem()? is .Some(item) {
+                out.push_byte(if any { ',' } else { '[' })
+                any = true
+                new_line(mut out, depth + 1)
+                value(item, depth + 1, mut out)?
+            }
+            if !any { out.push_str("[]") } else {
+                new_line(mut out, depth)
+                out.push_byte(']')
+            }
+        }
+        .Object => {
+            let fields = c
+            let keys: Vec<str> = []
+            while fields.next_field()? is .Some(found) {
+                for b in found.key_raw { if b == '\\' { fail Unlike {} } }
+                keys.push(std.text.from_utf8_slice(found.key_raw) catch { std.Malformed { .. } => fail Unlike {} })
+            }
+            if keys.is_empty() {
+                out.push_str("{}")
+                return
+            }
+            keys.sort()
+            for i in 0..keys.len() {
+                if i > 0 && keys[i] == keys[i - 1] { fail Unlike {} }
+                out.push_byte(if i > 0 { ',' } else { '{' })
+                new_line(mut out, depth + 1)
+                std.json.push_str(mut out, keys[i])
+                out.push_str(": ")
+                value(c.field(keys[i])?, depth + 1, mut out)?
+            }
+            new_line(mut out, depth)
+            out.push_byte('}')
+        }
+    }
+}
+
+pub fn pretty(body: [u8], shape: Shape) -> std.bytes.Bytes fails { std.json.Bad, Unlike } {
+    std.bytes.validate_utf8(body) catch { std.Malformed { .. } => fail Unlike {} }
+    let c = std.json.Cursor.new(body)
+    let after = c
+    after.skip_value()?
+    if !after.at_end() { fail Unlike {} }
+    let out = std.bytes.Bytes.with_capacity(body.len() * 2 + 64)
+    if shape == .Whole {
+        value(c, 0, mut out)?
+    } else {
+        if !(c.kind()? is .Object) { fail Unlike {} }
+        let whole = std.bytes.Bytes.with_capacity(body.len() * 2)
+        value(c, 0, mut whole)?
+        let data = c.field("data")?
+        if !(data.kind()? is .Array) { fail Unlike {} }
+        out.push_str("{\n  \"data\": ")
+        value(data, 1, mut out)?
+        out.push_str(",\n  \"hasMore\": ")
+        out.push_str(if c.field("hasMore")?.as_bool()? { "true" } else { "false" })
+        out.push_str("\n}")
+    }
+    out.push_byte('\n')
+    out
+}

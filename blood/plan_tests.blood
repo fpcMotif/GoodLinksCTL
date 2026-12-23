@@ -1,0 +1,68 @@
+namespace goodlinksctl
+
+priv fn target(line: str) -> str {
+    try { plan(line.split(" "))?.target } catch { Unplanned { .. } => "original" }
+}
+
+test "reads become the same requests the original sends" {
+    assert target("--json tags list") == "tags"
+    assert target("lists list --json") == "lists"
+    assert target("links current --json") == "links/current"
+    assert target("links get a/b --json") == "links/a%2Fb"
+    assert target("--json") == "links?sort=newestSaved&limit=5&offset=0"
+    assert target("links list --json") == "links?sort=newestSaved&limit=20&offset=0"
+    assert target("links search --search a&b --tag x --tag y --read false --limit 3 --json") == "links?tag=x&tag=y&search=a%26b&read=false&sort=newestSaved&limit=3&offset=0"
+    assert target("lists query starred --include-read --tag x --json") == "lists/starred?tag=x&includeRead=true&limit=20&offset=0"
+    assert target("highlights list --link-id 9 --sort oldest --json") == "highlights?linkID=9&sort=oldest&limit=20&offset=0"
+}
+
+test "spaces and accents are encoded as Python does" {
+    let ask = plan(["links", "list", "--json", "--search", "café au~lait"]) catch { Unplanned { .. } => Ask { target: "original", shape: .Page } }
+    assert ask.target == "links?search=caf%C3%A9+au~lait&sort=newestSaved&limit=20&offset=0"
+}
+
+test "everything else goes to the original" {
+    for line in ["tags list", "links add x --json", "links delete 4 --json", "links update 4 --json", "setup --json", "doctor --json", "links list --all-pages --json"] {
+        assert target(line) == "original"
+    }
+    for line in ["links get 1 2 --json", "links get --url x --json", "links list --limit 0 --json", "links list --limit 1001 --json", "links list --limit 05 --json"] {
+        assert target(line) == "original"
+    }
+    for line in ["links list --sort x --json", "links list --read yes --json", "links list --search -x --json", "links list --lim 4 --json", "tags list -- --json", "lists query mine --json"] {
+        assert target(line) == "original"
+    }
+}
+
+test "JSON is sorted and indented, and odd numbers are left to the original" {
+    let shown = pretty(std.bytes.of_str("{\"b\":[1,-2.5,true,null],\"a\":{},\"c\":\"\\/xé\"}"), .Whole) catch { std.json.Bad { .. } | Unlike { .. } => std.bytes.Bytes.new() }
+    assert (shown.to_str() ?? "") == "{\n  \"a\": {},\n  \"b\": [\n    1,\n    -2.5,\n    true,\n    null\n  ],\n  \"c\": \"/xé\"\n}\n"
+    for good in ["0", "12", "-7", "0.5", "1.0", "123.25"] { assert is_steady_number(std.bytes.of_str(good)) }
+    for odd in ["-0", "1.50", "1e5", "0.00001", "1234567890123456"] { assert !is_steady_number(std.bytes.of_str(odd)) }
+}
+
+test "only this Mac's API address is used" {
+    let ok = origin("http://localhost:9428/api/v1") catch { Unusable { .. } => Origin { netloc: "", port: 0, path: "" } }
+    assert ok.port == 9428 && ok.path == "/api/v1" && ok.netloc == "localhost:9428"
+    for url in ["https://localhost:9428/api/v1", "http://example.com:80/api/v1", "http://localhost/api/v1", "http://localhost:9428", "http://localhost:9428/api/v1/", "http://a@localhost:9428/x"] {
+        assert (try origin(url)).is_err()
+    }
+}
+
+test "replies are read by length, in chunks, or to the end" {
+    for reply in [
+        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n[]"
+        "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n1\r\n[\r\n1\r\n]\r\n0\r\n\r\n"
+        "HTTP/1.1 200 OK\r\nX: y\r\n\r\n[]"
+    ] {
+        let found = body(std.bytes.of_str(reply)) catch { Unusable { .. } => std.bytes.Bytes.new() }
+        assert (found.to_str() ?? "") == "[]"
+    }
+    for reply in ["HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\n{}", "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n[]", "junk"] {
+        assert (try body(std.bytes.of_str(reply))).is_err()
+    }
+}
+
+test "a token with spaces inside or odd characters is refused" {
+    assert (usable_token(" abc\n") catch { Unusable { .. } => "refused" }) == "abc"
+    for bad in ["", "  ", "a b", "a\tb", "é"] { assert (try usable_token(bad)).is_err() }
+}

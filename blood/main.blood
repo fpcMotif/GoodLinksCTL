@@ -1,0 +1,81 @@
+namespace goodlinksctl
+
+const DEFAULT_URL: str = "http://localhost:9428/api/v1"
+const TIMEOUT_SECONDS: i64 = 15
+const MAX_TOKEN: u64 = 4096
+
+priv fn setting(name: str) -> str needs { std.sys.Env } {
+    std.sys.Env.var(name) ?? ""
+}
+
+priv fn original_path() -> str needs { std.sys.Env } {
+    let named = setting("GOODLINKSCTL_ORIGINAL")
+    if !named.is_empty() { return named }
+    std.path.join(setting("HOME"), ".local/share/uv/tools/goodlinksctl/bin/goodlinksctl")
+}
+
+priv fn hand_over(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.ProcSys } {
+    let path = original_path()
+    let me = "${std.os.current_pid()}"
+    if setting("GOODLINKSCTL_BLOOD_HANDOFF") == me {
+        std.sys.Stdio.eprintln("goodlinksctl: $path is this program, not the original. Set GOODLINKSCTL_ORIGINAL.")
+        return 1
+    }
+    let argv: Vec<str> = [path.clone()]
+    for arg in args { argv.push(arg.clone()) }
+    try {
+        let env = std.sys.EnvMap.set(std.sys.Env.snapshot(), "GOODLINKSCTL_BLOOD_HANDOFF", me)?
+        std.sys.exec_replace(path, argv, env)?
+    } catch {
+        std.os.Errno { .. } | std.Malformed { .. } => std.sys.Stdio.eprintln("goodlinksctl: could not start the original at $path. Set GOODLINKSCTL_ORIGINAL.")
+    }
+    1
+}
+
+pub fn usable_token(text: str) -> str fails { Unusable } {
+    let token = text.trim()
+    if token.is_empty() || token.len() > MAX_TOKEN { fail Unusable {} }
+    for b in std.bytes.of_str(token) { if b <= 32 || b >= 127 { fail Unusable {} } }
+    token.clone()
+}
+
+priv fn keychain_token() -> str needs { std.sys.Process } fails { Unusable } {
+    let command = std.sys.Command {
+        program: "/usr/bin/security",
+        args: ["find-generic-password", "-a", "default", "-s", "net.macstories.goodlinksctl.api-token", "-w"],
+        cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 0,
+    }
+    let done = std.sys.run_bytes(command, MAX_TOKEN) catch { std.sys.IoError { .. } => fail Unusable {} }
+    if done.status != .Code(0) || done.truncated { fail Unusable {} }
+    std.text.from_utf8_slice(done.stdout) catch { std.Malformed { .. } => fail Unusable {} }
+}
+
+priv fn token() -> str needs { std.sys.Env, std.sys.Process } fails { Unusable } {
+    let given = setting("GOODLINKS_TOKEN")
+    usable_token(if given.is_empty() { keychain_token()? } else { given })?
+}
+
+priv fn answer(args: Vec<str>) -> std.bytes.Bytes
+    needs { std.sys.Env, std.sys.Process, std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Unplanned, Unusable, Unlike, std.json.Bad } {
+    let ask = plan(args)?
+    if !setting("GOODLINKS_TIMEOUT").is_empty() { fail Unusable {} }
+    let to = origin(std.sys.Env.var("GOODLINKS_API_URL") ?? DEFAULT_URL)?
+    pretty(fetch(to, ask.target, token()?, TIMEOUT_SECONDS)?.view_of(), ask.shape)?
+}
+
+pub fn main() -> u8
+    needs {
+        std.sys.Env, std.sys.Stdio, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.ProcSys, std.sys.Process
+    }
+    fails { std.sys.IoError } {
+    let args = std.os.args()
+    let found = try { answer(args)? } catch {
+        Unplanned { .. } => return hand_over(args)
+        Unusable { .. } => return hand_over(args)
+        Unlike { .. } => return hand_over(args)
+        std.json.Bad { .. } => return hand_over(args)
+    }
+    let _ = std.sys.Stdio.write_out_or_broken_pipe(found.view_of())?
+    0
+}

@@ -1,0 +1,187 @@
+namespace goodlinksctl
+
+const MAX_LIMIT: u64 = 1000
+
+@derive(Copy, Eq) pub enum Shape { Whole, Page }
+
+pub struct Ask {
+    pub target: str
+    pub shape: Shape
+}
+
+@derive(Copy)
+pub struct Unplanned {}
+
+priv struct Pair {
+    key: str
+    value: str
+}
+
+priv fn is_plain_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '.' || b == '-' || b == '~'
+}
+
+priv fn hex(n: u8) -> u8 {
+    if n < 10 { '0' + n } else { 'A' + (n - 10) }
+}
+
+priv fn encode(text: str, plus: bool) -> str {
+    let out = std.bytes.Bytes.new()
+    for b in std.bytes.of_str(text) {
+        if is_plain_byte(b) {
+            out.push_byte(b)
+        } else if plus && b == ' ' {
+            out.push_byte('+')
+        } else {
+            out.push_byte('%')
+            out.push_byte(hex(b >> 4))
+            out.push_byte(hex(b & 15))
+        }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn is_printable(text: str) -> bool {
+    for b in std.bytes.of_str(text) { if b < 32 || b == 127 { return false } }
+    !text.trim().is_empty()
+}
+
+priv fn count(text: str) -> u64 fails { Unplanned } {
+    if text.is_empty() || text.len() > 9 || (text.len() > 1 && text.byte(0) == '0') { fail Unplanned {} }
+    for b in std.bytes.of_str(text) { if b < '0' || b > '9' { fail Unplanned {} } }
+    std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => fail Unplanned {} }
+}
+
+priv fn allowed(value: str, names: Vec<str>) -> str fails { Unplanned } {
+    if !names.contains(value) { fail Unplanned {} }
+    value.clone()
+}
+
+priv struct Options {
+    given: Map<str, str>
+    tags: Vec<str>
+    include_read: bool
+}
+
+priv fn read_options(args: [str], known: Vec<str>) -> Options fails { Unplanned } {
+    let found = Options { given: Map.new(), tags: [], include_read: false }
+    let i: u64 = 0
+    while i < args.len() {
+        let name = args[i]
+        if name == "--include-read" && known.contains(name) && !found.include_read {
+            found.include_read = true
+            i += 1
+            continue
+        }
+        if !known.contains(name) || i + 1 >= args.len() { fail Unplanned {} }
+        let value = args[i + 1]
+        if value.starts_with("-") || !is_printable(value) { fail Unplanned {} }
+        if name == "--tag" {
+            found.tags.push(value.clone())
+        } else {
+            if found.given.contains(name) { fail Unplanned {} }
+            found.given.insert(name.clone(), value.clone())
+        }
+        i += 2
+    }
+    found
+}
+
+priv fn paging(o: Options, mut pairs: Vec<Pair>) fails { Unplanned } {
+    let limit = count(o.given.get_cloned("--limit") ?? "20")?
+    let offset = count(o.given.get_cloned("--offset") ?? "0")?
+    if limit == 0 || limit > MAX_LIMIT { fail Unplanned {} }
+    pairs.push(Pair { key: "limit", value: "${limit}" })
+    pairs.push(Pair { key: "offset", value: "${offset}" })
+}
+
+priv fn page(path: str, pairs: Vec<Pair>) -> Ask {
+    let target = "${path}?"
+    for i in 0..pairs.len() {
+        if i > 0 { target.push("&") }
+        target.push(pairs[i].key)
+        target.push("=")
+        target.push(encode(pairs[i].value, true))
+    }
+    Ask { target, shape: .Page }
+}
+
+priv fn links(args: [str]) -> Ask fails { Unplanned } {
+    let o = read_options(args, [
+        "--search", "--tag", "--starred", "--read", "--tagged", "--highlighted", "--word-count-min", "--word-count-max"
+        "--sort", "--limit", "--offset"
+    ])?
+    let pairs: Vec<Pair> = []
+    for tag in o.tags { pairs.push(Pair { key: "tag", value: tag.clone() }) }
+    if o.given.lookup("--search") is .Some(text) { pairs.push(Pair { key: "search", value: text }) }
+    for name in ["starred", "read", "tagged", "highlighted"] {
+        if o.given.lookup("--${name}") is .Some(text) {
+            pairs.push(Pair { key: name.clone(), value: allowed(text, ["true", "false"])? })
+        }
+    }
+    let least: u64 = 0
+    if o.given.lookup("--word-count-min") is .Some(text) {
+        least = count(text)?
+        pairs.push(Pair { key: "wordCountMin", value: text })
+    }
+    if o.given.lookup("--word-count-max") is .Some(text) {
+        if count(text)? < least { fail Unplanned {} }
+        pairs.push(Pair { key: "wordCountMax", value: text })
+    }
+    let sorts: Vec<str> = ["newestSaved", "oldestSaved", "newestRead", "oldestRead", "shortest", "longest", "titleA", "titleZ"]
+    pairs.push(Pair { key: "sort", value: allowed(o.given.get_cloned("--sort") ?? "newestSaved", sorts)? })
+    paging(o, mut pairs)?
+    page("links", pairs)
+}
+
+priv fn main_list(args: [str]) -> Ask fails { Unplanned } {
+    if args.len() == 0 { fail Unplanned {} }
+    let name = allowed(args[0], ["unread", "read", "starred", "untagged", "highlighted", "all"])?
+    let o = read_options(args[1..args.len()], ["--search", "--tag", "--include-read", "--limit", "--offset"])?
+    let pairs: Vec<Pair> = []
+    if o.given.lookup("--search") is .Some(text) { pairs.push(Pair { key: "search", value: text }) }
+    for tag in o.tags { pairs.push(Pair { key: "tag", value: tag.clone() }) }
+    if o.include_read { pairs.push(Pair { key: "includeRead", value: "true" }) }
+    paging(o, mut pairs)?
+    page("lists/${name}", pairs)
+}
+
+priv fn highlights(args: [str]) -> Ask fails { Unplanned } {
+    let o = read_options(args, ["--query", "--link-id", "--content", "--note", "--sort", "--limit", "--offset"])?
+    let pairs: Vec<Pair> = []
+    if o.given.lookup("--query") is .Some(text) { pairs.push(Pair { key: "q", value: text }) }
+    if o.given.lookup("--link-id") is .Some(text) { pairs.push(Pair { key: "linkID", value: text }) }
+    if o.given.lookup("--content") is .Some(text) { pairs.push(Pair { key: "content", value: text }) }
+    if o.given.lookup("--note") is .Some(text) { pairs.push(Pair { key: "note", value: text }) }
+    pairs.push(Pair { key: "sort", value: allowed(o.given.get_cloned("--sort") ?? "newest", ["newest", "oldest", "linkID", "content", "note"])? })
+    paging(o, mut pairs)?
+    page("highlights", pairs)
+}
+
+pub fn plan(args: Vec<str>) -> Ask fails { Unplanned } {
+    let rest: Vec<str> = []
+    let json = false
+    for arg in args {
+        if arg == "--" { fail Unplanned {} }
+        if arg == "--json" { json = true } else { rest.push(arg.clone()) }
+    }
+    if !json { fail Unplanned {} }
+    if rest.is_empty() { return Ask { target: "links?sort=newestSaved&limit=5&offset=0", shape: .Page } }
+    if rest.len() < 2 { fail Unplanned {} }
+    let tail = rest[2..rest.len()]
+    match "${rest[0]} ${rest[1]}" {
+        "tags list" if tail.len() == 0 => Ask { target: "tags", shape: .Whole }
+        "lists list" if tail.len() == 0 => Ask { target: "lists", shape: .Whole }
+        "links current" if tail.len() == 0 => Ask { target: "links/current", shape: .Whole }
+        "links get" if tail.len() == 1 => {
+            if tail[0].starts_with("-") || !is_printable(tail[0]) { fail Unplanned {} }
+            Ask { target: "links/${encode(tail[0], false)}", shape: .Whole }
+        }
+        "links list" => links(tail)?
+        "links search" => links(tail)?
+        "lists query" => main_list(tail)?
+        "highlights list" => highlights(tail)?
+        "highlights search" => highlights(tail)?
+        _ => fail Unplanned {}
+    }
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "goodlinksctl"
+    version: "0.1.0"
+    entry: "goodlinksctl.main"
+    ffi: Ffi { symbols: ["execve"] }
+}
